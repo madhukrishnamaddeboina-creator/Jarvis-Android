@@ -19,3 +19,7 @@ Source: [`marketing-apk` branch](https://github.com/madhukrishnamaddeboina-creat
 This is a test (debug) build. To install a newer one you may need to uninstall the old app first, which erases its notes and settings.
 
 Source code and full instructions are on the [`bumble-apk` branch](https://github.com/madhukrishnamaddeboina-creator/Jarvis-Android/tree/bumble-apk).
+
+## Source and backup
+
+Fixed app code is on the [`bumble-apk`](../../tree/bumble-apk) and [`marketing-apk`](../../tree/marketing-apk) branches. Your original files are on the [`backup`](../../tree/backup) branch. Server setup steps are in [SETUP.md](../../blob/marketing-apk/SETUP.md).
