@@ -1,0 +1,47 @@
+name: Build Marketing Hub APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ "marketing-apk" ]
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Build web app into the Android assets
+        working-directory: web
+        run: |
+          npm ci --legacy-peer-deps
+          npx tsc -b
+          npx vite build --sourcemap false --outDir ../android/app/src/main/assets/www
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: "platform-tools platforms;android-34 build-tools;34.0.0"
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.7"
+      - name: Build APK
+        working-directory: android
+        run: gradle assembleDebug
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp android/app/build/outputs/apk/debug/app-debug.apk MarketingHub.apk
+          if gh release view marketing-latest >/dev/null 2>&1; then
+            gh release upload marketing-latest MarketingHub.apk --clobber
+          else
+            gh release create marketing-latest MarketingHub.apk --target "$GITHUB_SHA" --latest=false \
+              --title "Marketing Hub (Android)" --notes "Android test (debug) build of Marketing Hub."
+          fi
