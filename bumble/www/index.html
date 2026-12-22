@@ -1,0 +1,237 @@
+﻿<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#06121a" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <title>BUMBLE // Personal AI Assistant</title>
+  <link rel="manifest" href="manifest.json" />
+  <link rel="icon" href="icons/icon.svg" type="image/svg+xml" />
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;600;800&family=Rajdhani:wght@300;400;500;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="bg-grid"></div>
+  <div class="scanlines"></div>
+
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-mark" aria-hidden="true">
+        <span></span><span></span><span></span>
+      </div>
+      <div class="brand-text">
+        <div class="brand-name">B.U.M.B.L.E</div>
+        <div class="brand-sub">Biometric Unified Mind &amp; Behavioral Logic Engine</div>
+      </div>
+    </div>
+    <div class="topbar-right">
+      <div class="status-pill" id="statusPill">
+        <span class="status-dot" id="statusDot"></span>
+        <span id="statusText">STANDBY</span>
+      </div>
+      <button class="icon-btn" id="settingsBtn" aria-label="Settings" title="Settings">
+        <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.6">
+          <circle cx="12" cy="12" r="3"></circle>
+          <path d="M19 12a7 7 0 0 0-.1-1l2.1-1.6-1.5-2.6-2.4 1a7 7 0 0 0-1.7-1l-.3-2.6h-3l-.3 2.6a7 7 0 0 0-1.7 1l-2.4-1-1.5 2.6L5.1 11a7 7 0 0 0 0 2l-2.1 1.6 1.5 2.6 2.4-1a7 7 0 0 0 1.7 1l.3 2.6h3l.3-2.6a7 7 0 0 0 1.7-1l2.4 1 1.5-2.6L18.9 13a7 7 0 0 0 .1-1Z"></path>
+        </svg>
+      </button>
+    </div>
+  </header>
+
+  <main class="shell">
+    <section class="left-panel">
+      <div class="hud-card holo-card">
+        <div class="card-label">
+          <span>HOLOGRAPHIC CORE</span>
+          <span class="card-label-right" id="clock">--:--:--</span>
+        </div>
+        <div class="holo-stage" id="holoStage">
+          <canvas id="holoCanvas" width="520" height="520" aria-label="Bumble hologram visualization"></canvas>
+          <div class="holo-rings" aria-hidden="true">
+            <div class="ring ring-a"></div>
+            <div class="ring ring-b"></div>
+            <div class="ring ring-c"></div>
+          </div>
+          <div class="holo-caption">
+            <div class="holo-name">BUMBLE</div>
+            <div class="holo-state" id="holoState">AWAITING COMMAND</div>
+          </div>
+        </div>
+        <div class="holo-readout">
+          <div class="readout">
+            <div class="readout-label">SYSTEM</div>
+            <div class="readout-value online" id="sysStatus">ONLINE</div>
+          </div>
+          <div class="readout">
+            <div class="readout-label">VOICE LINK</div>
+            <div class="readout-value" id="voiceStatus">READY</div>
+          </div>
+          <div class="readout">
+            <div class="readout-label">AI BRAIN</div>
+            <div class="readout-value" id="brainStatus">LOCAL</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="hud-card metrics-card">
+        <div class="card-label"><span>LIVE TELEMETRY</span><span class="card-label-right" id="dateLine">---</span></div>
+        <div class="metrics">
+          <div class="metric">
+            <div class="metric-top"><span>POWER</span><span id="batteryVal">--%</span></div>
+            <div class="bar"><div class="bar-fill" id="batteryBar" style="width:70%"></div></div>
+          </div>
+          <div class="metric">
+            <div class="metric-top"><span>NETWORK</span><span id="netVal">--</span></div>
+            <div class="bar"><div class="bar-fill" id="netBar" style="width:50%"></div></div>
+          </div>
+          <div class="metric">
+            <div class="metric-top"><span>AUDIO LEVEL</span><span id="audioVal">IDLE</span></div>
+            <div class="bar"><div class="bar-fill" id="audioBar" style="width:6%"></div></div>
+          </div>
+        </div>
+        <div class="quick-actions">
+          <button class="chip" data-cmd="what time is it">Time</button>
+          <button class="chip" data-cmd="what's the weather like">Weather</button>
+          <button class="chip" data-cmd="open youtube">YouTube</button>
+          <button class="chip" data-cmd="tell me a joke">Joke</button>
+          <button class="chip" data-cmd="system status report">Status</button>
+        </div>
+      </div>
+    </section>
+
+    <section class="right-panel">
+      <div class="hud-card chat-card">
+        <div class="card-label">
+          <span>COMMAND CONSOLE</span>
+          <span class="card-label-right subtle">SECURE LOCAL CHANNEL</span>
+        </div>
+        <div class="chat-log" id="chatLog" aria-live="polite">
+          <!-- messages injected here -->
+        </div>
+        <div class="composer">
+          <button class="mic-btn" id="micBtn" aria-label="Activate voice command" title="Voice command">
+            <svg id="micIcon" viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.7">
+              <path d="M12 3a3 3 0 0 0-3 3v5a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3Z"></path>
+              <path d="M19 11a7 7 0 0 1-14 0"></path>
+              <path d="M12 18v3"></path>
+            </svg>
+            <span class="mic-pulse" aria-hidden="true"></span>
+          </button>
+          <div class="input-wrap">
+            <input id="textInput" type="text" placeholder="Speak or type a command, Sir..." autocomplete="off" />
+            <div class="input-hint" id="inputHint">Tip: say "Hey Bumble" or press the mic.</div>
+          </div>
+          <button class="send-btn" id="sendBtn" aria-label="Send command">
+            <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8">
+              <path d="M22 2 11 13"></path>
+              <path d="M22 2 15 22 11 13 2 9z"></path>
+            </svg>
+          </button>
+        </div>
+      </div>
+
+      <div class="hud-card mini-card">
+        <div class="card-label"><span>ASSISTANT MODULES</span><span class="card-label-right" id="modulesStatus">3 ACTIVE</span></div>
+        <div class="modules">
+          <div class="module">
+            <div class="module-name">VOICE</div>
+            <div class="module-desc">Wake word, speech recognition &amp; natural TTS.</div>
+          </div>
+          <div class="module">
+            <div class="module-name">BRAIN</div>
+            <div class="module-desc">ChatGPT / Gemini / OpenCode-compatible API.</div>
+          </div>
+          <div class="module">
+            <div class="module-name">SECURE CORE</div>
+            <div class="module-desc">Keys stored locally on your device only.</div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Settings Modal -->
+  <div class="modal-backdrop" id="settingsModal" aria-hidden="true">
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="settingsTitle">
+      <div class="modal-header">
+        <div>
+          <div class="modal-title" id="settingsTitle">BUMBLE CONFIGURATION</div>
+          <div class="modal-sub">Personalize your assistant. All settings stay on this device.</div>
+        </div>
+        <button class="icon-btn" id="closeSettings" aria-label="Close settings">
+          <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M6 6l12 12M18 6 6 18"/></svg>
+        </button>
+      </div>
+      <div class="modal-body">
+        <div class="form-grid">
+          <label class="field">
+            <span>Your name (how Bumble addresses you)</span>
+            <input type="text" id="setUserName" placeholder="Sir" />
+          </label>
+          <label class="field">
+            <span>Assistant name</span>
+            <input type="text" id="setAssistantName" placeholder="Bumble" />
+          </label>
+          <label class="field">
+            <span>Wake word</span>
+            <input type="text" id="setWakeWord" placeholder="hey bumble" />
+          </label>
+          <label class="field">
+            <span>AI Brain provider</span>
+            <select id="setProvider">
+              <option value="local">Local (built-in commands only)</option>
+              <option value="openai">OpenAI (ChatGPT)</option>
+              <option value="gemini">Google Gemini</option>
+              <option value="opencode">OpenCode / OpenAI-compatible endpoint</option>
+            </select>
+          </label>
+          <label class="field field-full">
+            <span>API key (stored locally only)</span>
+            <input type="password" id="setApiKey" placeholder="Paste your API key" />
+          </label>
+          <label class="field">
+            <span>Model</span>
+            <input type="text" id="setModel" placeholder="gpt-4o-mini / gemini-1.5-flash / your-model" />
+          </label>
+          <label class="field">
+            <span>Custom endpoint (for OpenCode / compatible)</span>
+            <input type="text" id="setEndpoint" placeholder="https://api.openai.com/v1/chat/completions" />
+          </label>
+          <label class="field field-full">
+            <span>System personality (brain instructions)</span>
+            <textarea id="setSystemPrompt" rows="4" placeholder="Personality instructions..."></textarea>
+          </label>
+        </div>
+        <div class="toggles">
+          <label class="toggle">
+            <input type="checkbox" id="setVoiceReplies" checked />
+            <span>Voice replies</span>
+          </label>
+          <label class="toggle">
+            <input type="checkbox" id="setContinuous" />
+            <span>Continuous listening (wake word mode)</span>
+          </label>
+          <label class="toggle">
+            <input type="checkbox" id="setHoloMotion" checked />
+            <span>Hologram animation</span>
+          </label>
+        </div>
+        <p class="settings-note">
+          <strong>Security note:</strong> Your API key is saved only in this device's local storage and is sent only to the provider you choose. For maximum safety, use a restricted API key.
+          Hologram mode is a visual on-screen holographic projection. For a physical "pepper's ghost" hologram, place a clear acrylic pyramid on your phone screen while this mode is active.
+        </p>
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-ghost" id="resetSettings">Reset</button>
+        <button class="btn btn-primary" id="saveSettings">Save Configuration</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>

@@ -1,0 +1,228 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Marketing Hub</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+  <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+  <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
+  <style>body{margin:0;font-family:Inter,ui-sans-serif,system-ui,-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif;background:#020617;color:#f1f5f9} input,select,textarea{color-scheme:dark}</style>
+</head>
+<body class="bg-slate-950 text-slate-100">
+  <div id="root"></div>
+  <script type="text/babel">
+    const { useState, useEffect, useMemo } = React;
+    // ====== CONFIG: set these for your Supabase project ======
+    const SUPABASE_URL = 'https://qhahybnqmsjedusgixzm.supabase.co';
+    const SUPABASE_ANON_KEY = 'sb_publishable_qPFWvCrGa6410Lo-fiMpyw_dSIsIWbi';
+    // =========================================================
+    const supabase = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+    const isConfigured = Boolean(SUPABASE_URL && SUPABASE_ANON_KEY && !SUPABASE_URL.includes('YOUR_PROJECT'));
+
+    const emptyItem = { type: 'book', title: '', slug: '', description: '', price: '', currency: 'USD', external_url: '', cover_url: '', tags: '', status: 'active' };
+    const CHANNELS = ['telegram', 'discord', 'bluesky', 'mastodon', 'instagram', 'webhook'];
+    const MANUAL = ['linkedin', 'pinterest', 'goodreads'];
+    const CHANNEL_FIELDS = {
+      telegram: [{ key: 'bot_token', label: 'Bot Token', placeholder: '123456:ABC...', secret: true }, { key: 'chat_id', label: 'Chat ID / Channel', placeholder: '@yourchannel or -100...' }],
+      discord: [{ key: 'webhook_url', label: 'Webhook URL', placeholder: 'https://discord.com/api/webhooks/...', secret: true }],
+      bluesky: [{ key: 'identifier', label: 'Handle / Identifier', placeholder: 'you.bsky.social' }, { key: 'app_password', label: 'App Password', placeholder: 'xxxx-xxxx-xxxx-xxxx', secret: true }, { key: 'service', label: 'Service URL (optional)', placeholder: 'https://bsky.social' }],
+      mastodon: [{ key: 'base_url', label: 'Instance URL', placeholder: 'https://mastodon.social' }, { key: 'access_token', label: 'Access Token', placeholder: '...', secret: true }, { key: 'visibility', label: 'Visibility (public/unlisted)', placeholder: 'public' }],
+      instagram: [{ key: 'ig_user_id', label: 'Instagram Business/Creator ID', placeholder: '1784...' }, { key: 'access_token', label: 'Long-lived Access Token', placeholder: 'EAA...', secret: true }, { key: 'api_version', label: 'Graph API Version (optional)', placeholder: 'v20.0' }],
+      webhook: [{ key: 'webhook_url', label: 'Webhook URL', placeholder: 'https://...', secret: true }, { key: 'headers_json', label: 'Extra Headers (JSON, optional)', placeholder: '{"X-Api-Key":"..."}' }],
+    };
+    const slugify = (s) => String(s||'').toLowerCase().trim().replace(/[^a-z0-9]+/g,'-').replace(/^-+|-+$/g,'').slice(0,80);
+    const fmtDate = (v) => v ? new Date(v).toLocaleString() : '—';
+    const inputCls = 'w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-sm text-slate-100 placeholder:text-slate-500 focus:border-sky-500 focus:outline-none';
+    const btn = 'inline-flex items-center justify-center rounded-lg px-4 py-2 text-sm font-medium transition disabled:opacity-50';
+    const btnPrimary = btn + ' bg-sky-600 hover:bg-sky-500 text-white';
+    const btnGhost = btn + ' bg-slate-800 hover:bg-slate-700 text-slate-100';
+    const btnDanger = btn + ' bg-rose-700 hover:bg-rose-600 text-white';
+    function Badge({children,tone='slate'}){const tones={slate:'bg-slate-800 text-slate-200',green:'bg-emerald-900/60 text-emerald-300',amber:'bg-amber-900/60 text-amber-300',red:'bg-rose-900/60 text-rose-300',blue:'bg-sky-900/60 text-sky-300'}; return <span className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium ${tones[tone]||tones.slate}`}>{children}</span>;}
+    function Field({label,children,hint}){return <label className="block"><div className="mb-1 text-sm text-slate-300">{label}</div>{children}{hint&&<div className="mt-1 text-xs text-slate-500">{hint}</div>}</label>;}
+
+    function App(){
+      const [view,setView]=useState(()=>window.location.hash==='#admin'?'admin':'store');
+      const [session,setSession]=useState(null);
+      const [authReady,setAuthReady]=useState(false);
+      useEffect(()=>{ const onHash=()=>setView(window.location.hash==='#admin'?'admin':'store'); window.addEventListener('hashchange',onHash); return ()=>window.removeEventListener('hashchange',onHash); },[]);
+      useEffect(()=>{ if(!isConfigured){setAuthReady(true);return;} supabase.auth.getSession().then(({data})=>{setSession(data.session);setAuthReady(true);}); const {data:sub}=supabase.auth.onAuthStateChange((_e,s)=>setSession(s)); return ()=>sub.subscription.unsubscribe(); },[]);
+      return (
+        <div className="min-h-screen bg-slate-950 text-slate-100">
+          <header className="border-b border-slate-800 bg-slate-950/90 backdrop-blur sticky top-0 z-10">
+            <div className="mx-auto flex max-w-7xl items-center justify-between gap-4 px-4 py-4">
+              <div className="flex items-center gap-3"><div className="flex h-9 w-9 items-center justify-center rounded-lg bg-sky-600 font-bold">M</div><div><div className="font-semibold leading-tight">Marketing Hub</div><div className="text-xs text-slate-400">Books • Products • Websites</div></div></div>
+              <nav className="flex items-center gap-2">
+                <button className={view==='store'?btnPrimary:btnGhost} onClick={()=>{window.location.hash='';setView('store');}}>Storefront</button>
+                <button className={view==='admin'?btnPrimary:btnGhost} onClick={()=>{window.location.hash='admin';setView('admin');}}>Admin</button>
+                {session && <button className={btnGhost} onClick={()=>supabase.auth.signOut()}>Sign out</button>}
+              </nav>
+            </div>
+          </header>
+          {!isConfigured && <div className="mx-auto max-w-3xl px-4 py-6"><div className="rounded-xl border border-amber-700/50 bg-amber-950/30 p-4 text-amber-200"><div className="font-semibold">Supabase not configured</div><div className="mt-1 text-sm">Set SUPABASE_URL and SUPABASE_ANON_KEY in this HTML file.</div></div></div>}
+          <main className="mx-auto max-w-7xl px-4 py-8">{view==='store'?<Storefront/>:<Admin session={session} authReady={authReady}/>}</main>
+          <footer className="border-t border-slate-800 px-4 py-6 text-center text-xs text-slate-500">Supabase-only marketing hub • Daily promotion powered by Edge Functions + pg_cron</footer>
+        </div>
+      );
+    }
+
+    function Storefront(){
+      const [items,setItems]=useState([]); const [loading,setLoading]=useState(true); const [filter,setFilter]=useState('all'); const [q,setQ]=useState('');
+      useEffect(()=>{ let mounted=true; async function load(){ if(!isConfigured){setLoading(false);return;} setLoading(true); const {data,error}=await supabase.from('items').select('*').eq('status','active').order('created_at',{ascending:false}); if(!mounted) return; if(error) console.error(error); setItems(data||[]); setLoading(false);} load(); return ()=>{mounted=false}; },[]);
+      const filtered = useMemo(()=>items.filter(it=>{ if(filter!=='all'&&it.type!==filter) return false; if(q){ const hay=`${it.title} ${it.description} ${(it.tags||[]).join(' ')}`.toLowerCase(); if(!hay.includes(q.toLowerCase())) return false;} return true; }),[items,filter,q]);
+      const tabs=[['all','All'],['book','Books'],['product','Products'],['website','Websites']];
+      return (<div>
+        <div className="mb-8 flex flex-col gap-4 md:flex-row md:items-end md:justify-between">
+          <div><h1 className="text-3xl font-bold tracking-tight">Discover what I'm building & sharing</h1><p className="mt-2 max-w-2xl text-slate-400">A curated hub of my books, products, and web projects. Everything in one place.</p></div>
+          <div className="w-full md:w-72"><input className={inputCls} placeholder="Search..." value={q} onChange={e=>setQ(e.target.value)} /></div>
+        </div>
+        <div className="mb-6 flex flex-wrap gap-2">{tabs.map(([key,label])=><button key={key} onClick={()=>setFilter(key)} className={filter===key?btnPrimary:btnGhost}>{label}</button>)}</div>
+        {loading ? <div className="text-slate-400">Loading items...</div> : filtered.length===0 ? <div className="rounded-xl border border-slate-800 bg-slate-900/40 p-10 text-center text-slate-400">No items to show yet. Sign in to Admin to add your first book, product, or website.</div> : (
+          <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">{filtered.map(item=>(
+            <a key={item.id} href={item.external_url} target="_blank" rel="noreferrer" className="group overflow-hidden rounded-2xl border border-slate-800 bg-slate-900/50 transition hover:border-sky-700 hover:bg-slate-900">
+              <div className="aspect-[16/10] overflow-hidden bg-slate-800">{item.cover_url ? <img src={item.cover_url} alt={item.title} className="h-full w-full object-cover transition duration-300 group-hover:scale-[1.02]"/> : <div className="flex h-full w-full items-center justify-center text-4xl">{item.type==='book'?'📚':item.type==='product'?'📦':'🔗'}</div>}</div>
+              <div className="p-5">
+                <div className="mb-2 flex items-center gap-2"><Badge tone={item.type==='book'?'blue':item.type==='product'?'green':'amber'}>{item.type}</Badge>{item.price!=null && <span className="text-sm text-slate-300">{item.currency} {Number(item.price).toFixed(2)}</span>}</div>
+                <h3 className="text-lg font-semibold text-white">{item.title}</h3>
+                <p className="mt-2 line-clamp-3 text-sm text-slate-400">{item.description || 'No description yet.'}</p>
+                <div className="mt-3 flex flex-wrap gap-1.5">{(item.tags||[]).slice(0,4).map(t=><span key={t} className="rounded bg-slate-800 px-2 py-0.5 text-xs text-slate-400">#{t}</span>)}</div>
+                <div className="mt-4 text-sm font-medium text-sky-400">Visit →</div>
+              </div>
+            </a>
+          ))}</div>
+        )}
+      </div>);
+    }
+    function Admin({session,authReady}){
+      const [email,setEmail]=useState('YOUR_OWNER_EMAIL');
+      const [password,setPassword]=useState('');
+      const [msg,setMsg]=useState(''); const [loading,setLoading]=useState(false);
+      async function signIn(e){ e.preventDefault(); setLoading(true); setMsg(''); const {error}=await supabase.auth.signInWithPassword({email,password}); if(error) setMsg(error.message); setLoading(false); }
+      if(!authReady) return <div className="text-slate-400">Loading...</div>;
+      if(!session) return (
+        <div className="mx-auto max-w-md rounded-2xl border border-slate-800 bg-slate-900/60 p-6">
+          <h2 className="text-2xl font-bold">Owner Admin</h2>
+          <p className="mt-1 text-sm text-slate-400">Sign in to manage items, channels, and marketing runs.</p>
+          <form onSubmit={signIn} className="mt-6 space-y-4">
+            <Field label="Email"><input className={inputCls} type="email" value={email} onChange={e=>setEmail(e.target.value)} required /></Field>
+            <Field label="Password"><input className={inputCls} type="password" value={password} onChange={e=>setPassword(e.target.value)} required /></Field>
+            {msg && <div className="rounded-lg bg-rose-950/40 px-3 py-2 text-sm text-rose-300">{msg}</div>}
+            <button className={btnPrimary+' w-full'} disabled={loading}>{loading?'Signing in...':'Sign in'}</button>
+          </form>
+          <p className="mt-4 text-xs text-slate-500">Owner account only. Create/confirm the owner user in Supabase Auth first.</p>
+        </div>
+      );
+      return <Dashboard session={session} />;
+    }
+
+    function Dashboard({session}){
+      const [tab,setTab]=useState('items');
+      const tabs=[['items','Items'],['channels','Channels'],['marketing','Marketing & Logs']];
+      return (<div>
+        <div className="mb-6 flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
+          <div><h2 className="text-2xl font-bold">Admin Dashboard</h2><p className="text-sm text-slate-400">Signed in as {session.user.email}</p></div>
+          <div className="flex flex-wrap gap-2">{tabs.map(([k,l])=><button key={k} className={tab===k?btnPrimary:btnGhost} onClick={()=>setTab(k)}>{l}</button>)}</div>
+        </div>
+        {tab==='items' && <ItemsManager userId={session.user.id}/>}
+        {tab==='channels' && <ChannelsManager userId={session.user.id}/>}
+        {tab==='marketing' && <MarketingManager/>}
+      </div>);
+    }
+
+    function ItemsManager({userId}){
+      const [items,setItems]=useState([]); const [loading,setLoading]=useState(true); const [form,setForm]=useState({...emptyItem}); const [editingId,setEditingId]=useState(null); const [msg,setMsg]=useState(''); const [saving,setSaving]=useState(false); const [uploading,setUploading]=useState(false);
+      async function load(){ setLoading(true); const {data,error}=await supabase.from('items').select('*').order('created_at',{ascending:false}); if(error) setMsg(error.message); setItems(data||[]); setLoading(false); }
+      useEffect(()=>{load();},[]);
+      function edit(item){ setEditingId(item.id); setForm({type:item.type,title:item.title,slug:item.slug,description:item.description||'',price:item.price??'',currency:item.currency||'USD',external_url:item.external_url||'',cover_url:item.cover_url||'',tags:(item.tags||[]).join(', '),status:item.status}); window.scrollTo({top:0,behavior:'smooth'}); }
+      function reset(){ setEditingId(null); setForm({...emptyItem}); }
+      async function uploadCover(e){ const file=e.target.files?.[0]; if(!file) return; setUploading(true); setMsg(''); const ext=(file.name.split('.').pop()||'jpg').toLowerCase(); const path=`${userId}/${Date.now()}-${slugify(file.name.replace(/\.[^.]+$/,''))}.${ext}`; const {error:upErr}=await supabase.storage.from('covers').upload(path,file,{upsert:true}); if(upErr){setMsg('Upload failed: '+upErr.message); setUploading(false); return;} const {data}=supabase.storage.from('covers').getPublicUrl(path); setForm(f=>({...f,cover_url:data.publicUrl})); setUploading(false); }
+      async function save(e){ e.preventDefault(); setSaving(true); setMsg(''); const payload={user_id:userId,type:form.type,title:form.title.trim(),slug:slugify(form.slug||form.title),description:form.description.trim(),price:form.price===''?null:Number(form.price),currency:form.currency||'USD',external_url:form.external_url.trim(),cover_url:form.cover_url.trim()||null,tags:form.tags.split(',').map(t=>t.trim()).filter(Boolean),status:form.status}; const q=editingId?supabase.from('items').update(payload).eq('id',editingId):supabase.from('items').insert(payload); const {error}=await q; if(error) setMsg(error.message); else { setMsg(editingId?'Item updated.':'Item created.'); reset(); await load(); } setSaving(false); }
+      async function remove(item){ if(!confirm(`Delete "${item.title}"?`)) return; const {error}=await supabase.from('items').delete().eq('id',item.id); if(error) setMsg(error.message); else await load(); }
+      async function toggleStatus(item){ const next=item.status==='active'?'paused':'active'; const {error}=await supabase.from('items').update({status:next}).eq('id',item.id); if(error) setMsg(error.message); else await load(); }
+      return (<div className="grid gap-6 lg:grid-cols-5">
+        <div className="lg:col-span-2 rounded-2xl border border-slate-800 bg-slate-900/50 p-5">
+          <h3 className="text-lg font-semibold">{editingId?'Edit item':'Add new item'}</h3>
+          <form onSubmit={save} className="mt-4 space-y-3">
+            <div className="grid grid-cols-2 gap-3">
+              <Field label="Type"><select className={inputCls} value={form.type} onChange={e=>setForm({...form,type:e.target.value})}><option value="book">Book</option><option value="product">Product</option><option value="website">Website</option></select></Field>
+              <Field label="Status"><select className={inputCls} value={form.status} onChange={e=>setForm({...form,status:e.target.value})}><option value="active">Active</option><option value="paused">Paused</option></select></Field>
+            </div>
+            <Field label="Title"><input className={inputCls} value={form.title} onChange={e=>setForm({...form,title:e.target.value, slug: editingId?form.slug:slugify(e.target.value)})} required /></Field>
+            <Field label="Slug"><input className={inputCls} value={form.slug} onChange={e=>setForm({...form,slug:slugify(e.target.value)})} required /></Field>
+            <Field label="Description"><textarea className={inputCls} rows={4} value={form.description} onChange={e=>setForm({...form,description:e.target.value})} /></Field>
+            <div className="grid grid-cols-2 gap-3">
+              <Field label="Price (optional)"><input className={inputCls} type="number" step="0.01" value={form.price} onChange={e=>setForm({...form,price:e.target.value})} /></Field>
+              <Field label="Currency"><input className={inputCls} value={form.currency} onChange={e=>setForm({...form,currency:e.target.value})} /></Field>
+            </div>
+            <Field label="External URL"><input className={inputCls} type="url" value={form.external_url} onChange={e=>setForm({...form,external_url:e.target.value})} required /></Field>
+            <Field label="Cover image" hint="Uploads to Supabase Storage 'covers' bucket."><input className="block w-full text-sm text-slate-300 file:mr-3 file:rounded-lg file:border-0 file:bg-slate-800 file:px-3 file:py-2 file:text-slate-100" type="file" accept="image/*" onChange={uploadCover} />{uploading && <div className="mt-1 text-xs text-sky-400">Uploading...</div>}</Field>
+            <Field label="Cover URL (auto-filled)"><input className={inputCls} value={form.cover_url} onChange={e=>setForm({...form,cover_url:e.target.value})} placeholder="https://..." /></Field>
+            <Field label="Tags (comma separated)"><input className={inputCls} value={form.tags} onChange={e=>setForm({...form,tags:e.target.value})} placeholder="fiction, thriller, indie" /></Field>
+            {msg && <div className="rounded-lg bg-slate-800 px-3 py-2 text-sm text-slate-200">{msg}</div>}
+            <div className="flex gap-2"><button className={btnPrimary} disabled={saving||uploading}>{saving?'Saving...':(editingId?'Update item':'Add item')}</button>{editingId && <button type="button" className={btnGhost} onClick={reset}>Cancel</button>}</div>
+          </form>
+        </div>
+        <div className="lg:col-span-3 rounded-2xl border border-slate-800 bg-slate-900/50 p-5">
+          <div className="mb-4 flex items-center justify-between"><h3 className="text-lg font-semibold">Your items</h3><button className={btnGhost} onClick={load}>Refresh</button></div>
+          {loading ? <div className="text-slate-400">Loading...</div> : items.length===0 ? <div className="text-slate-400">No items yet. Add your first one.</div> : (
+            <div className="space-y-3">{items.map(item=>(
+              <div key={item.id} className="flex flex-col gap-3 rounded-xl border border-slate-800 bg-slate-950/40 p-4 md:flex-row md:items-center">
+                <div className="h-16 w-16 flex-shrink-0 overflow-hidden rounded-lg bg-slate-800">{item.cover_url ? <img src={item.cover_url} alt="" className="h-full w-full object-cover"/> : <div className="flex h-full items-center justify-center text-xl">{item.type==='book'?'??':item.type==='product'?'??':'??'}</div>}</div>
+                <div className="min-w-0 flex-1"><div className="flex flex-wrap items-center gap-2"><div className="font-medium text-white truncate">{item.title}</div><Badge tone={item.status==='active'?'green':'amber'}>{item.status}</Badge><Badge tone="slate">{item.type}</Badge></div><div className="mt-1 text-xs text-slate-400 truncate">{item.external_url}</div><div className="mt-1 text-xs text-slate-500">Last promoted: {fmtDate(item.last_promoted_at)}</div></div>
+                <div className="flex flex-wrap gap-2"><button className={btnGhost} onClick={()=>edit(item)}>Edit</button><button className={btnGhost} onClick={()=>toggleStatus(item)}>{item.status==='active'?'Pause':'Activate'}</button><button className={btnDanger} onClick={()=>remove(item)}>Delete</button></div>
+              </div>
+            ))}</div>
+          )}
+        </div>
+      </div>);
+    }
+    function ChannelsManager({userId}){
+      const [configs,setConfigs]=useState({}); const [msg,setMsg]=useState(''); const [saving,setSaving]=useState('');
+      async function load(){ const {data,error}=await supabase.from('channel_configs').select('*'); if(error){setMsg(error.message);return;} const map={}; for(const c of (data||[])) map[c.channel]={enabled:c.enabled,daily_limit:c.daily_limit??1,config_json:c.config_json||{}}; for(const ch of CHANNELS) if(!map[ch]) map[ch]={enabled:false,daily_limit:1,config_json:{}}; setConfigs(map); }
+      useEffect(()=>{load();},[]);
+      function setField(channel,key,value){ setConfigs(prev=>({...prev,[channel]:{...prev[channel],config_json:{...(prev[channel]?.config_json||{}),[key]:value}}})); }
+      function setMeta(channel,key,value){ setConfigs(prev=>({...prev,[channel]:{...prev[channel],[key]:value}})); }
+      async function save(channel){ setSaving(channel); setMsg(''); const c=configs[channel]; const config_json={...(c.config_json||{})}; if(channel==='webhook' && config_json.headers_json){ try{ config_json.headers=JSON.parse(config_json.headers_json);} catch { setMsg('Webhook headers JSON is invalid'); setSaving(''); return; } } const payload={user_id:userId,channel,enabled:!!c.enabled,daily_limit:Number(c.daily_limit||1),config_json}; const {error}=await supabase.from('channel_configs').upsert(payload,{onConflict:'user_id,channel'}); if(error) setMsg(error.message); else setMsg(`${channel} settings saved.`); setSaving(''); }
+      return (<div className="space-y-4">
+        <p className="text-sm text-slate-400">Configure auto-post channels. Credentials are stored in Supabase (protected by RLS).</p>
+        {msg && <div className="rounded-lg bg-slate-800 px-3 py-2 text-sm text-slate-200">{msg}</div>}
+        <div className="grid gap-4 lg:grid-cols-2">{CHANNELS.map(ch=>{ const c=configs[ch]||{enabled:false,daily_limit:1,config_json:{}}; return (
+          <div key={ch} className="rounded-2xl border border-slate-800 bg-slate-900/50 p-5">
+            <div className="mb-4 flex items-center justify-between"><div><h3 className="text-lg font-semibold capitalize">{ch}</h3><p className="text-xs text-slate-500">Auto-post destination</p></div><label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={!!c.enabled} onChange={e=>setMeta(ch,'enabled',e.target.checked)} />Enabled</label></div>
+            <div className="space-y-3">
+              {CHANNEL_FIELDS[ch].map(f=>(<Field key={f.key} label={f.label}><input className={inputCls} type={f.secret?'password':'text'} placeholder={f.placeholder} value={c.config_json?.[f.key]||''} onChange={e=>setField(ch,f.key,e.target.value)} /></Field>))}
+              <Field label="Daily limit"><input className={inputCls} type="number" min="1" value={c.daily_limit} onChange={e=>setMeta(ch,'daily_limit',e.target.value)} /></Field>
+              <button className={btnPrimary} onClick={()=>save(ch)} disabled={saving===ch}>{saving===ch?'Saving...':'Save channel'}</button>
+            </div>
+          </div>
+        ); })}</div>
+        <div className="rounded-2xl border border-slate-800 bg-slate-900/40 p-5"><h3 className="font-semibold">Manual platforms (digest generated daily)</h3><p className="mt-1 text-sm text-slate-400">LinkedIn, Pinterest, and Goodreads get a ready-to-copy daily digest in Marketing & Logs. Instagram is supported as an auto channel via Meta Graph API.</p><div className="mt-3 flex flex-wrap gap-2">{MANUAL.map(m=><Badge key={m} tone="amber">{m}</Badge>)}</div></div>
+      </div>);
+    }
+
+    function MarketingManager(){
+      const [logs,setLogs]=useState([]); const [digests,setDigests]=useState([]); const [loading,setLoading]=useState(true); const [running,setRunning]=useState(''); const [result,setResult]=useState(null); const [msg,setMsg]=useState('');
+      async function load(){ setLoading(true); const [logsRes,digRes]=await Promise.all([supabase.from('marketing_logs').select('*, items(title,slug,type)').order('created_at',{ascending:false}).limit(50), supabase.from('daily_digests').select('*').order('created_at',{ascending:false}).limit(10)]); if(logsRes.error) setMsg(logsRes.error.message); setLogs(logsRes.data||[]); setDigests(digRes.data||[]); setLoading(false); }
+      useEffect(()=>{load();},[]);
+      async function run(dryRun){ setRunning(dryRun?'dry':'live'); setMsg(''); setResult(null); try { const {data,error}=await supabase.functions.invoke('run-daily-marketing',{body:{dryRun}}); if(error){ let detail=error.message||String(error); try{ if(error.context){ detail += ' | ' + await error.context.text(); } } catch{} setMsg('Run failed: '+detail); } else { setResult(data); setMsg(dryRun?'Dry run completed (no posts/log updates).':'Marketing run completed.'); await load(); } } catch(e){ setMsg('Run failed: '+(e.message||String(e))); } setRunning(''); }
+      return (<div className="space-y-6">
+        <div className="rounded-2xl border border-slate-800 bg-slate-900/50 p-5">
+          <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between"><div><h3 className="text-lg font-semibold">Run marketing now</h3><p className="text-sm text-slate-400">Picks the next active item, generates copy, posts to enabled channels, and saves a manual-platform digest.</p></div>
+            <div className="flex flex-wrap gap-2"><button className={btnGhost} disabled={!!running} onClick={()=>run(true)}>{running==='dry'?'Running...':'Dry Run'}</button><button className={btnPrimary} disabled={!!running} onClick={()=>run(false)}>{running==='live'?'Running...':'Run Now'}</button><button className={btnGhost} onClick={load}>Refresh</button></div>
+          </div>
+          {msg && <div className="mt-4 rounded-lg bg-slate-800 px-3 py-2 text-sm text-slate-200">{msg}</div>}
+          {result && <div className="mt-4 rounded-xl border border-slate-800 bg-slate-950/50 p-4"><div className="mb-2 text-sm font-medium text-slate-200">Result</div><pre className="overflow-auto whitespace-pre-wrap text-xs text-slate-300">{JSON.stringify(result,null,2)}</pre></div>}
+        </div>
+        <div className="grid gap-6 lg:grid-cols-2">
+          <div className="rounded-2xl border border-slate-800 bg-slate-900/50 p-5"><h3 className="mb-4 text-lg font-semibold">Recent marketing logs</h3>{loading? <div className="text-slate-400">Loading...</div> : logs.length===0? <div className="text-slate-400">No logs yet.</div> : (<div className="space-y-3 max-h-[32rem] overflow-auto pr-1">{logs.map(log=>(<div key={log.id} className="rounded-xl border border-slate-800 bg-slate-950/40 p-3"><div className="flex flex-wrap items-center gap-2"><Badge tone={log.status==='sent'?'green':log.status==='failed'?'red':log.status==='draft'?'blue':'amber'}>{log.status}</Badge><span className="text-sm font-medium text-slate-200">{log.channel}</span><span className="text-xs text-slate-500">{fmtDate(log.created_at)}</span></div><div className="mt-1 text-sm text-slate-300">{log.items?.title||'Item'} {log.items?.type?`(${log.items.type})`:''}</div>{log.generated_copy && <details className="mt-2"><summary className="cursor-pointer text-xs text-sky-400">View copy</summary><pre className="mt-2 whitespace-pre-wrap text-xs text-slate-400">{log.generated_copy}</pre></details>}{log.response_meta && Object.keys(log.response_meta).length>0 && <details className="mt-1"><summary className="cursor-pointer text-xs text-slate-500">Response/meta</summary><pre className="mt-2 overflow-auto whitespace-pre-wrap text-xs text-slate-500">{JSON.stringify(log.response_meta,null,2)}</pre></details>}</div>))}</div>)}</div>
+          <div className="rounded-2xl border border-slate-800 bg-slate-900/50 p-5"><h3 className="mb-4 text-lg font-semibold">Manual-platform daily digests</h3><p className="mb-3 text-xs text-slate-500">Copy-paste packs for LinkedIn, Pinterest, and Goodreads.</p>{loading? <div className="text-slate-400">Loading...</div> : digests.length===0? <div className="text-slate-400">No digests yet. Run marketing to generate one.</div> : (<div className="space-y-3 max-h-[32rem] overflow-auto pr-1">{digests.map(d=>(<details key={d.id} className="rounded-xl border border-slate-800 bg-slate-950/40 p-3"><summary className="cursor-pointer text-sm text-slate-200"><span className="font-medium">{d.run_date}</span> <span className="text-slate-500">� {fmtDate(d.created_at)}</span></summary><div className="mt-3 flex gap-2"><button className={btnGhost} onClick={()=>navigator.clipboard.writeText(d.markdown_pack||'')}>Copy</button></div><pre className="mt-3 overflow-auto whitespace-pre-wrap text-xs text-slate-300">{d.markdown_pack}</pre></details>))}</div>)}</div>
+        </div>
+      </div>);
+    }
+
+    ReactDOM.createRoot(document.getElementById('root')).render(<App/>);
+  </script>
+</body>
+</html>

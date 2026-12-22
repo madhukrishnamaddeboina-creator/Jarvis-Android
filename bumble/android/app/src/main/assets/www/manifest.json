@@ -1,0 +1,31 @@
+﻿{
+  "name": "Bumble - Personal AI Assistant",
+  "short_name": "Bumble",
+  "description": "Bumble (B.U.M.B.L.E) - a Jarvis-style personal AI assistant with voice, HUD, and AI brain connections.",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#040b10",
+  "theme_color": "#06121a",
+  "orientation": "portrait",
+  "icons": [
+    {
+      "src": "icons/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}

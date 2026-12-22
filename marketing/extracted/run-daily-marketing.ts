@@ -1,0 +1,399 @@
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2.49.1";
+
+type ItemType = "book" | "product" | "website";
+type Channel = "telegram" | "discord" | "bluesky" | "mastodon" | "webhook" | "instagram";
+
+interface Item {
+  id: string;
+  user_id: string;
+  type: ItemType;
+  title: string;
+  slug: string;
+  description: string;
+  price: number | null;
+  currency: string;
+  external_url: string;
+  cover_url: string | null;
+  tags: string[];
+  status: "active" | "paused";
+  last_promoted_at: string | null;
+}
+
+interface ChannelConfig {
+  channel: Channel;
+  enabled: boolean;
+  config_json: Record<string, unknown>;
+  daily_limit: number;
+}
+
+const corsHeaders = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type, x-cron-secret",
+  "Access-Control-Allow-Methods": "POST, OPTIONS",
+};
+
+function json(body: unknown, status = 200) {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { ...corsHeaders, "Content-Type": "application/json" },
+  });
+}
+
+function withUtm(url: string, channel: string, slug: string) {
+  try {
+    const u = new URL(url);
+    if (!u.searchParams.has("utm_source")) u.searchParams.set("utm_source", channel);
+    if (!u.searchParams.has("utm_medium")) u.searchParams.set("utm_medium", "auto_daily");
+    if (!u.searchParams.has("utm_campaign")) u.searchParams.set("utm_campaign", slug || "promo");
+    return u.toString();
+  } catch {
+    const sep = url.includes("?") ? "&" : "?";
+    return `${url}${sep}utm_source=${encodeURIComponent(channel)}&utm_medium=auto_daily&utm_campaign=${encodeURIComponent(slug || "promo")}`;
+  }
+}
+
+function pickHook(item: Item) {
+  const hooks: Record<ItemType, string[]> = {
+    book: [
+      `New read worth your time: ${item.title}`,
+      `If you love a good story, meet ${item.title}`,
+      `Book spotlight: ${item.title}`,
+    ],
+    product: [
+      `Discover something useful: ${item.title}`,
+      `Worth a look: ${item.title}`,
+      `Product spotlight: ${item.title}`,
+    ],
+    website: [
+      `Check this out: ${item.title}`,
+      `A link worth bookmarking: ${item.title}`,
+      `Worth exploring: ${item.title}`,
+    ],
+  };
+  const list = hooks[item.type];
+  return list[Math.floor(Math.random() * list.length)];
+}
+
+function benefitLine(item: Item) {
+  const desc = (item.description || "").trim();
+  if (desc) return desc.length > 180 ? desc.slice(0, 177).trimEnd() + "..." : desc;
+  if (item.type === "book") return "A fresh read you can dive into today.";
+  if (item.type === "product") return "A practical pick designed to make life easier.";
+  return "A useful destination with something valuable to offer.";
+}
+
+function hashtags(item: Item) {
+  const base: Record<ItemType, string[]> = {
+    book: ["#books", "#reading", "#bookrecommendation"],
+    product: ["#products", "#newfind", "#shop"],
+    website: ["#website", "#discover", "#online"],
+  };
+  const tagTags = (item.tags || [])
+    .slice(0, 3)
+    .map((t) => "#" + t.toLowerCase().replace(/[^a-z0-9]+/g, "").slice(0, 24))
+    .filter((t) => t.length > 1);
+  return [...new Set([...base[item.type], ...tagTags])].slice(0, 5).join(" ");
+}
+
+function templateCopy(item: Item, channel: string, targetUrl: string) {
+  const hook = pickHook(item);
+  const benefit = benefitLine(item);
+  const tags = hashtags(item);
+  const price = item.price != null ? `\nPrice: ${item.currency} ${item.price}` : "";
+  const ctaByChannel: Record<string, string> = {
+    telegram: "Tap to see it here:",
+    discord: "Take a look:",
+    bluesky: "Check it out:",
+    mastodon: "Take a look:",
+    webhook: "Link:",
+    instagram: "Link in bio / visit:",
+    linkedin: "Learn more:",
+    pinterest: "See more:",
+    goodreads: "Find it here:",
+  };
+  const cta = ctaByChannel[channel] || "Learn more:";
+  return `${hook}\n\n${benefit}${price}\n\n${cta} ${targetUrl}\n\n${tags}`;
+}
+
+async function maybeLlmCopy(item: Item, channel: string, targetUrl: string): Promise<string | null> {
+  const apiKey = Deno.env.get("LLM_API_KEY") || Deno.env.get("OPENAI_API_KEY");
+  if (!apiKey) return null;
+  const endpoint = Deno.env.get("LLM_API_URL") || "https://api.openai.com/v1/chat/completions";
+  const model = Deno.env.get("LLM_MODEL") || "gpt-4o-mini";
+  const prompt = `Write a short, non-spammy promotional post for ${channel}.
+Item type: ${item.type}
+Title: ${item.title}
+Description: ${item.description}
+Price: ${item.price != null ? item.currency + " " + item.price : "N/A"}
+Tags: ${(item.tags || []).join(", ")}
+URL: ${targetUrl}
+Rules: include a hook, one key benefit, a clear CTA with the URL, and 3-5 relevant hashtags. Keep it under 1200 characters. No hype or fake urgency. Return plain text only.`;
+  try {
+    const res = await fetch(endpoint, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "Authorization": `Bearer ${apiKey}` },
+      body: JSON.stringify({
+        model,
+        messages: [{ role: "user", content: prompt }],
+        temperature: 0.7,
+        max_tokens: 300,
+      }),
+    });
+    if (!res.ok) return null;
+    const data = await res.json();
+    const text = data?.choices?.[0]?.message?.content?.trim();
+    return text || null;
+  } catch {
+    return null;
+  }
+}
+
+async function generateCopy(item: Item, channel: string, targetUrl: string) {
+  const llm = await maybeLlmCopy(item, channel, targetUrl);
+  return llm || templateCopy(item, channel, targetUrl);
+}
+
+async function postTelegram(cfg: Record<string, unknown>, text: string) {
+  const token = (cfg.bot_token || Deno.env.get("TELEGRAM_BOT_TOKEN")) as string;
+  const chatId = (cfg.chat_id || Deno.env.get("TELEGRAM_CHAT_ID")) as string;
+  if (!token || !chatId) throw new Error("Telegram missing bot_token/chat_id");
+  const res = await fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ chat_id: chatId, text, disable_web_page_preview: false }),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok || data?.ok === false) throw new Error(`Telegram error: ${JSON.stringify(data)}`);
+  return data;
+}
+
+async function postDiscord(cfg: Record<string, unknown>, text: string) {
+  const webhookUrl = (cfg.webhook_url || Deno.env.get("DISCORD_WEBHOOK_URL")) as string;
+  if (!webhookUrl) throw new Error("Discord missing webhook_url");
+  const res = await fetch(webhookUrl, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ content: text }),
+  });
+  if (!res.ok) {
+    const t = await res.text().catch(() => "");
+    throw new Error(`Discord error ${res.status}: ${t}`);
+  }
+  return { ok: true, status: res.status };
+}
+
+async function postBluesky(cfg: Record<string, unknown>, text: string) {
+  const identifier = (cfg.identifier || Deno.env.get("BLUESKY_IDENTIFIER")) as string;
+  const password = (cfg.app_password || Deno.env.get("BLUESKY_APP_PASSWORD")) as string;
+  const service = ((cfg.service as string) || Deno.env.get("BLUESKY_SERVICE") || "https://bsky.social").replace(/\/$/, "");
+  if (!identifier || !password) throw new Error("Bluesky missing identifier/app_password");
+  const sessionRes = await fetch(`${service}/xrpc/com.atproto.server.createSession`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ identifier, password }),
+  });
+  const session = await sessionRes.json().catch(() => ({}));
+  if (!sessionRes.ok || !session.accessJwt) throw new Error(`Bluesky auth failed: ${JSON.stringify(session)}`);
+  const postRes = await fetch(`${service}/xrpc/com.atproto.repo.createRecord`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "Authorization": `Bearer ${session.accessJwt}` },
+    body: JSON.stringify({
+      repo: session.did,
+      collection: "app.bsky.feed.post",
+      record: { $type: "app.bsky.feed.post", text: text.slice(0, 300), createdAt: new Date().toISOString() },
+    }),
+  });
+  const data = await postRes.json().catch(() => ({}));
+  if (!postRes.ok) throw new Error(`Bluesky post failed: ${JSON.stringify(data)}`);
+  return data;
+}
+
+async function postMastodon(cfg: Record<string, unknown>, text: string) {
+  const baseUrl = ((cfg.base_url || Deno.env.get("MASTODON_BASE_URL")) as string || "").replace(/\/$/, "");
+  const token = (cfg.access_token || Deno.env.get("MASTODON_ACCESS_TOKEN")) as string;
+  if (!baseUrl || !token) throw new Error("Mastodon missing base_url/access_token");
+  const res = await fetch(`${baseUrl}/api/v1/statuses`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "Authorization": `Bearer ${token}` },
+    body: JSON.stringify({ status: text, visibility: (cfg.visibility as string) || "public" }),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(`Mastodon error: ${JSON.stringify(data)}`);
+  return data;
+}
+
+async function postWebhook(cfg: Record<string, unknown>, payload: unknown) {
+  const url = (cfg.webhook_url || Deno.env.get("CUSTOM_WEBHOOK_URL")) as string;
+  if (!url) throw new Error("Webhook missing webhook_url");
+  const res = await fetch(url, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...(cfg.headers as Record<string, string> || {}) },
+    body: JSON.stringify(payload),
+  });
+  const text = await res.text().catch(() => "");
+  if (!res.ok) throw new Error(`Webhook error ${res.status}: ${text}`);
+  return { ok: true, status: res.status, body: text.slice(0, 500) };
+}
+
+async function postInstagram(cfg: Record<string, unknown>, text: string, imageUrl?: string | null) {
+  const igUserId = (cfg.ig_user_id || Deno.env.get("INSTAGRAM_IG_USER_ID")) as string;
+  const accessToken = (cfg.access_token || Deno.env.get("INSTAGRAM_ACCESS_TOKEN")) as string;
+  const apiVersion = (cfg.api_version as string) || "v20.0";
+  if (!igUserId || !accessToken) throw new Error("Instagram missing ig_user_id/access_token");
+  if (!imageUrl) throw new Error("Instagram requires a public cover image URL (upload a cover for this item)");
+
+  const base = `https://graph.facebook.com/${apiVersion}/${igUserId}`;
+  // Step 1: create media container
+  const createRes = await fetch(`${base}/media`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ image_url: imageUrl, caption: text.slice(0, 2200), access_token: accessToken }),
+  });
+  const createData = await createRes.json().catch(() => ({}));
+  if (!createRes.ok || !createData.id) throw new Error(`Instagram create media failed: ${JSON.stringify(createData)}`);
+
+  // Step 2: publish
+  const publishRes = await fetch(`${base}/media_publish`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ creation_id: createData.id, access_token: accessToken }),
+  });
+  const publishData = await publishRes.json().catch(() => ({}));
+  if (!publishRes.ok || !publishData.id) throw new Error(`Instagram publish failed: ${JSON.stringify(publishData)}`);
+  return { creation_id: createData.id, published_id: publishData.id };
+}
+
+async function publish(channel: Channel, cfg: Record<string, unknown>, text: string, item: Item, targetUrl: string) {
+  switch (channel) {
+    case "telegram": return await postTelegram(cfg, text);
+    case "discord": return await postDiscord(cfg, text);
+    case "bluesky": return await postBluesky(cfg, text);
+    case "mastodon": return await postMastodon(cfg, text);
+    case "instagram": return await postInstagram(cfg, text, item.cover_url);
+    case "webhook": return await postWebhook(cfg, { text, item: { id: item.id, title: item.title, type: item.type, url: targetUrl }, channel });
+    default: throw new Error(`Unsupported channel: ${channel}`);
+  }
+}
+
+function buildDigest(item: Item) {
+  const manualChannels = ["linkedin", "pinterest", "goodreads"] as const;
+  const lines: string[] = [];
+  lines.push(`# Daily Marketing Digest`);
+  lines.push("");
+  lines.push(`Date: ${new Date().toISOString().slice(0, 10)}`);
+  lines.push(`Item: ${item.title} (${item.type})`);
+  lines.push(`Source URL: ${item.external_url}`);
+  lines.push(`Cover: ${item.cover_url || "(none)"}`);
+  lines.push("");
+  for (const ch of manualChannels) {
+    const url = withUtm(item.external_url, ch, item.slug);
+    lines.push(`## ${ch[0].toUpperCase() + ch.slice(1)}`);
+    lines.push("");
+    lines.push("```text");
+    lines.push(templateCopy(item, ch, url));
+    lines.push("```");
+    lines.push("");
+    lines.push(`Image URL: ${item.cover_url || "(upload a cover in admin)"}`);
+    lines.push(`UTM Link: ${url}`);
+    lines.push("");
+  }
+  return lines.join("\n");
+}
+
+Deno.serve(async (req) => {
+  if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
+  if (req.method !== "POST") return json({ error: "Method not allowed" }, 405);
+
+  const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
+  const SUPABASE_ANON_KEY = Deno.env.get("SUPABASE_ANON_KEY")!;
+  const SERVICE_ROLE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
+  const CRON_SECRET = Deno.env.get("CRON_SECRET") || "";
+
+  const cronHeader = req.headers.get("x-cron-secret") || "";
+  const authHeader = req.headers.get("Authorization") || "";
+  const isCron = CRON_SECRET && cronHeader === CRON_SECRET;
+
+  // Verify caller: cron secret OR a valid authenticated user JWT.
+  let callerUserId: string | null = null;
+  if (!isCron) {
+    if (!authHeader.startsWith("Bearer ")) return json({ error: "Unauthorized" }, 401);
+    const userClient = createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
+      global: { headers: { Authorization: authHeader } },
+    });
+    const { data: { user }, error } = await userClient.auth.getUser();
+    if (error || !user) return json({ error: "Unauthorized", details: error?.message }, 401);
+    callerUserId = user.id;
+  }
+
+  let body: { dryRun?: boolean; source?: string; itemId?: string } = {};
+  try { body = await req.json(); } catch { /* empty body ok */ }
+  const dryRun = !!body.dryRun;
+
+  const admin = createClient(SUPABASE_URL, SERVICE_ROLE_KEY);
+
+  // Pick the target item.
+  let item: Item | null = null;
+  if (body.itemId) {
+    const q = admin.from("items").select("*").eq("id", body.itemId).eq("status", "active").maybeSingle();
+    const { data } = callerUserId ? await q.eq("user_id", callerUserId) : await q;
+    item = data as Item | null;
+  } else {
+    // Highest priority: active, never promoted first, then oldest last_promoted_at.
+    let q = admin.from("items").select("*").eq("status", "active").order("last_promoted_at", { ascending: true, nullsFirst: true }).order("created_at", { ascending: true }).limit(1);
+    if (callerUserId) q = q.eq("user_id", callerUserId);
+    const { data, error } = await q.maybeSingle();
+    if (error) return json({ error: "Failed to fetch item", details: error.message }, 500);
+    item = data as Item | null;
+  }
+
+  if (!item) return json({ ok: true, message: "No active items to promote.", dryRun, results: [] });
+
+  // Load channel configs for the item's owner.
+  const { data: configs } = await admin.from("channel_configs").select("*").eq("user_id", item.user_id);
+  const configMap = new Map<string, ChannelConfig>();
+  for (const c of (configs || []) as ChannelConfig[]) configMap.set(c.channel, c);
+
+  const channels: Channel[] = ["telegram", "discord", "bluesky", "mastodon", "instagram", "webhook"];
+  const results: Array<Record<string, unknown>> = [];
+
+  for (const channel of channels) {
+    const cfg = configMap.get(channel);
+    if (!cfg || !cfg.enabled) {
+      results.push({ channel, status: "skipped", reason: "disabled_or_not_configured" });
+      if (!dryRun) {
+        await admin.from("marketing_logs").insert({ item_id: item.id, channel, status: "skipped", generated_copy: null, response_meta: { reason: "disabled_or_not_configured" } });
+      }
+      continue;
+    }
+    const targetUrl = withUtm(item.external_url, channel, item.slug);
+    const copy = await generateCopy(item, channel, targetUrl);
+    if (dryRun) {
+      results.push({ channel, status: "draft", copy, targetUrl });
+      continue;
+    }
+    try {
+      const response = await publish(channel, (cfg.config_json || {}) as Record<string, unknown>, copy, item, targetUrl);
+      await admin.from("marketing_logs").insert({ item_id: item.id, channel, status: "sent", generated_copy: copy, response_meta: { response } });
+      results.push({ channel, status: "sent" });
+    } catch (err) {
+      const message = err instanceof Error ? err.message : String(err);
+      await admin.from("marketing_logs").insert({ item_id: item.id, channel, status: "failed", generated_copy: copy, response_meta: { error: message } });
+      results.push({ channel, status: "failed", error: message });
+    }
+  }
+
+  // Manual-platform digest (Instagram, LinkedIn, Pinterest, Goodreads)
+  const digest = buildDigest(item);
+  if (!dryRun) {
+    await admin.from("daily_digests").insert({ user_id: item.user_id, run_date: new Date().toISOString().slice(0, 10), markdown_pack: digest });
+    await admin.from("items").update({ last_promoted_at: new Date().toISOString() }).eq("id", item.id);
+  }
+
+  return json({
+    ok: true,
+    dryRun,
+    item: { id: item.id, title: item.title, type: item.type, slug: item.slug },
+    digest,
+    results,
+  });
+});

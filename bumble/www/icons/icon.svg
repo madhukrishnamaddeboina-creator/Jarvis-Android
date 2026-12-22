@@ -1,0 +1,33 @@
+﻿<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <defs>
+    <radialGradient id="g1" cx="35%" cy="30%" r="75%">
+      <stop offset="0%" stop-color="#9ff6ff"/>
+      <stop offset="35%" stop-color="#35cde3"/>
+      <stop offset="70%" stop-color="#0d5a72"/>
+      <stop offset="100%" stop-color="#04151d"/>
+    </radialGradient>
+    <radialGradient id="glow" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#56e8ff" stop-opacity="0.9"/>
+      <stop offset="60%" stop-color="#56e8ff" stop-opacity="0.15"/>
+      <stop offset="100%" stop-color="#56e8ff" stop-opacity="0"/>
+    </radialGradient>
+    <filter id="blur"><feGaussianBlur stdDeviation="6"/></filter>
+  </defs>
+  <rect width="512" height="512" rx="108" fill="#06141c"/>
+  <circle cx="256" cy="256" r="220" fill="url(#glow)" filter="url(#blur)"/>
+  <circle cx="256" cy="256" r="170" fill="none" stroke="#56e8ff" stroke-width="6" opacity="0.35"/>
+  <circle cx="256" cy="256" r="150" fill="none" stroke="#56e8ff" stroke-width="2" opacity="0.25"/>
+  <circle cx="256" cy="256" r="120" fill="url(#g1)" stroke="#8ff2ff" stroke-width="5"/>
+  <circle cx="256" cy="256" r="96" fill="none" stroke="#d7fbff" stroke-width="3" opacity="0.8"/>
+  <path d="M150 256 C190 190, 220 190, 256 256 C292 322, 322 322, 362 256" fill="none" stroke="#eaffff" stroke-width="10" stroke-linecap="round"/>
+  <path d="M150 256 C190 322, 220 322, 256 256 C292 190, 322 190, 362 256" fill="none" stroke="#56e8ff" stroke-width="5" stroke-linecap="round" opacity="0.7"/>
+  <circle cx="256" cy="256" r="18" fill="#eaffff"/>
+  <circle cx="256" cy="256" r="32" fill="none" stroke="#56e8ff" stroke-width="2" opacity="0.7"/>
+  <!-- orbit dots -->
+  <circle cx="256" cy="86" r="7" fill="#56e8ff"/>
+  <circle cx="403" cy="341" r="5" fill="#56e8ff" opacity="0.8"/>
+  <circle cx="109" cy="341" r="5" fill="#56e8ff" opacity="0.8"/>
+  <path d="M256 96 A160 160 0 0 1 396 336" fill="none" stroke="#56e8ff" stroke-width="4" stroke-linecap="round" opacity="0.5"/>
+  <path d="M116 336 A160 160 0 0 1 246 96" fill="none" stroke="#56e8ff" stroke-width="2" stroke-linecap="round" opacity="0.25"/>
+  <text x="256" y="448" font-family="Arial Black, Arial, sans-serif" font-size="44" font-weight="700" fill="#bff6ff" text-anchor="middle" letter-spacing="18">BUMBLE</text>
+</svg>
