@@ -76,6 +76,12 @@ class VoiceBridge(
     }
 
     @JavascriptInterface
+    fun remind(id: String, what: String, atMillis: String) {
+        val at = atMillis.toLongOrNull() ?: return
+        activity.runOnUiThread { activity.scheduleReminder(id, what, at) }
+    }
+
+    @JavascriptInterface
     fun startListening(lang: String) {
         activity.runOnUiThread {
             activity.withMicPermission { granted ->

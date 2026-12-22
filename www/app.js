@@ -39,7 +39,7 @@
   function defaultModel() {
     if (config.model && config.model.trim()) return config.model.trim();
     if (config.provider === 'openai') return 'gpt-4o-mini';
-    if (config.provider === 'gemini') return 'gemini-1.5-flash';
+    if (config.provider === 'gemini') return 'gemini-3.8-flash';
     if (config.provider === 'opencode') return 'gpt-4o-mini';
     return '';
   }
@@ -635,6 +635,8 @@
     rem.id = 'r_' + Date.now() + '_' + Math.random().toString(36).slice(2,7);
     reminders.push(rem);
     saveReminders(reminders);
+    // In the Android app, also set a system notification that works when the app is closed.
+    if (window.NativeVoice) window.NativeVoice.remind(rem.id, rem.what, String(rem.when));
     armReminders();
   }
 

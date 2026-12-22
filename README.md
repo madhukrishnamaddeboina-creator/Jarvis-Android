@@ -76,7 +76,7 @@ If you have Node installed: `npx serve www` then open the shown URL on your phon
 | Provider | What to enter |
 |---|---|
 | OpenAI (ChatGPT) | Provider: OpenAI, API key, model (e.g. `gpt-4o-mini`) |
-| Google Gemini | Provider: Gemini, API key, model (e.g. `gemini-1.5-flash`) |
+| Google Gemini | Provider: Gemini, API key, model (e.g. `gemini-3.8-flash`) |
 | OpenCode / compatible | Provider: OpenCode/compatible, API key, model, and your endpoint URL (e.g. `https://api.openai.com/v1/chat/completions` or your compatible endpoint) |
 
 **Security tip:** use a restricted/limited API key. You can clear it anytime from Settings.
