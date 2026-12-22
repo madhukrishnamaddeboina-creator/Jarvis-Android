@@ -18,7 +18,7 @@ jobs:
       - name: Build web app into the Android assets
         working-directory: web
         run: |
-          npm ci --legacy-peer-deps
+          npm ci
           npx tsc -b
           npx vite build --sourcemap false --outDir ../android/app/src/main/assets/www
       - uses: actions/setup-java@v4

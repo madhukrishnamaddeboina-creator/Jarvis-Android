@@ -79,8 +79,20 @@ class MainActivity : AppCompatActivity() {
         })
 
         if (savedInstanceState == null || webView.restoreState(savedInstanceState) == null) {
-            webView.loadUrl("https://$HOST/")
+            webView.loadUrl(startUrl(intent))
         }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        if (intent.data?.scheme == "marketinghub") webView.loadUrl(startUrl(intent))
+    }
+
+    /** A password reset email link (marketinghub://reset?code=...) opens the reset page. */
+    private fun startUrl(intent: Intent): String {
+        val link = intent.data
+        if (link?.scheme != "marketinghub") return "https://$HOST/"
+        return "https://$HOST/admin/reset?" + link.encodedQuery.orEmpty()
     }
 
     private fun asset(path: String): WebResourceResponse {

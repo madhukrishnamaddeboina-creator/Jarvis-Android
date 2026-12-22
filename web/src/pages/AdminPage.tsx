@@ -133,7 +133,11 @@ export function AdminPage() {
     e.preventDefault();
     setAuthLoading(true);
     setAuthMsg('');
-    const redirectTo = `${window.location.origin}/admin/reset`;
+    // Inside the Android app the email link must reopen the app, which holds the sign-in verifier.
+    const redirectTo =
+      window.location.hostname === 'appassets.androidplatform.net'
+        ? 'marketinghub://reset'
+        : `${window.location.origin}/admin/reset`;
     const { error } = await supabase.auth.resetPasswordForEmail(email.trim(), { redirectTo });
     if (error) setAuthMsg(error.message);
     else setAuthMsg('If the account exists, a password reset email was sent.');
@@ -249,7 +253,7 @@ export function AdminPage() {
 
     // Unique slug conflict resolver (-2, -3, ...)
     async function upsertWithSlugRetry(): Promise<string | null> {
-      let candidate = basePayload.slug;
+      const candidate = basePayload.slug;
       for (let attempt = 0; attempt < 20; attempt++) {
         const slugTry = attempt === 0 ? candidate : `${candidate}-${attempt + 1}`;
         if (form.id) {
