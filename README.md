@@ -1,6 +1,14 @@
-# Bumble: Personal AI Assistant
+# My Android apps
 
-## Download the app (Android)
+## Marketing Hub
+
+**[⬇ Download MarketingHub.apk](https://github.com/madhukrishnamaddeboina-creator/Jarvis-Android/releases/download/marketing-latest/MarketingHub.apk)**
+
+Source: [`marketing-apk` branch](https://github.com/madhukrishnamaddeboina-creator/Jarvis-Android/tree/marketing-apk).
+
+## Bumble: Personal AI Assistant
+
+### Download the app (Android)
 
 **[⬇ Download Bumble.apk](https://github.com/madhukrishnamaddeboina-creator/Jarvis-Android/releases/latest/download/Bumble.apk)**
 
