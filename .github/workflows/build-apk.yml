@@ -9,6 +9,8 @@ jobs:
   build:
     name: Build Debug APK
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
 
     steps:
       - name: Checkout
@@ -44,3 +46,14 @@ jobs:
           name: Bumble-debug-apk
           path: android/app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
+
+      - name: Publish APK as a release
+        if: github.ref == 'refs/heads/bumble-apk'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp android/app/build/outputs/apk/debug/app-debug.apk Bumble.apk
+          gh release create "bumble-v${{ github.run_number }}" Bumble.apk \
+            --target "$GITHUB_SHA" --latest \
+            --title "Bumble build ${{ github.run_number }}" \
+            --notes "Android test (debug) build. Download Bumble.apk and open it on your phone."

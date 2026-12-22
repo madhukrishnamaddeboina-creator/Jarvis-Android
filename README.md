@@ -7,6 +7,16 @@ This project combines the original Jarvis-Android starter with a new Bumble assi
 
 ---
 
+## Download the app (Android)
+
+**[⬇ Download Bumble.apk](https://github.com/madhukrishnamaddeboina-creator/Jarvis-Android/releases/latest/download/Bumble.apk)**
+
+1. Open this page on your Android phone and tap the link above.
+2. Open the downloaded file. If Android asks, allow installs from your browser.
+3. Allow microphone access the first time you tap the mic.
+
+This is a test (debug) build. To install a newer one you may need to uninstall the old app first, which erases its notes and settings.
+
 ## What you get
 
 - **Jarvis-style HUD**: holographic animated core, telemetry, command console.
