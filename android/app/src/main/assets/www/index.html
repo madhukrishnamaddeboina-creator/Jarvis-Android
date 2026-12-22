@@ -13,8 +13,10 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;600;800&family=Rajdhani:wght@300;400;500;600&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="styles.css" />
+  <link rel="stylesheet" href="theme.css" />
 </head>
 <body>
+  <div id="boot"><canvas></canvas><div id="bootText"></div></div>
   <div class="bg-grid"></div>
   <div class="scanlines"></div>
 
@@ -143,7 +145,7 @@
           </div>
           <div class="module">
             <div class="module-name">BRAIN</div>
-            <div class="module-desc">ChatGPT / Gemini / OpenCode-compatible API.</div>
+            <div class="module-desc">Gemini first, OpenAI as backup.</div>
           </div>
           <div class="module">
             <div class="module-name">SECURE CORE</div>
@@ -233,6 +235,9 @@
   </div>
 
   <script src="bridge.js"></script>
+  <script src="visual.js"></script>
+  <script src="boot.js"></script>
   <script src="app.js"></script>
+  <script src="android.js"></script>
 </body>
 </html>

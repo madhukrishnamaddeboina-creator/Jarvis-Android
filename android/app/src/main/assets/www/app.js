@@ -115,7 +115,59 @@
     statusDot.className = 'status-dot ' + (kind || '');
     holoState.textContent = text === 'STANDBY' ? 'AWAITING COMMAND' : text;
   }
+  // -------------------- ANDROID BRAIN --------------------
+  const native = window.NativeVoice;
+  let awaitingConfirm = false;
+  let requestId = 0;
+  const replies = new Map();
+  window.__bumbleReply = (id, json) => {
+    const done = replies.get(id);
+    replies.delete(id);
+    if (done) done(JSON.parse(json));
+  };
+  const nativeSettings = () => JSON.parse(native.getSettings());
+  const askNative = (text) => new Promise((resolve) => {
+    const id = 'main' + (++requestId);
+    replies.set(id, resolve);
+    native.ask(id, text);
+  });
+
+  function confirmButtons() {
+    const row = document.createElement('div');
+    row.className = 'confirm-row';
+    ['Yes', 'No'].forEach((label) => {
+      const button = document.createElement('button');
+      button.className = 'chip';
+      button.textContent = label;
+      button.onclick = () => submitCommand(label.toLowerCase());
+      row.appendChild(button);
+    });
+    chatLog.appendChild(row);
+    scrollToBottom();
+  }
+
+  async function submitNative(raw) {
+    document.querySelectorAll('.confirm-row').forEach((row) => row.remove());
+    addTyping();
+    setStatus('', 'PROCESSING');
+    const answer = await askNative(raw);
+    removeTyping();
+    awaitingConfirm = answer.confirm;
+    addMessage('assistant', answer.text);
+    if (answer.confirm) confirmButtons();
+    brainStatus.textContent = answer.error ? 'ERROR' : (answer.provider ? answer.provider.toUpperCase() : brainStatus.textContent);
+    brainStatus.style.color = answer.error ? '#ff6b7a' : '#6dffb5';
+    setStatus(answer.error ? 'error' : '', answer.error ? 'ERROR' : 'STANDBY');
+    speak(answer.error ? "I couldn't reach the AI brain. The exact error is on screen." : answer.text);
+  }
+
   function setBrainStatus() {
+    if (native) {
+      const saved = nativeSettings();
+      brainStatus.textContent = saved.hasKey ? saved.first.toUpperCase() : 'NO KEY';
+      brainStatus.style.color = saved.hasKey ? '#6dffb5' : '#ffb86a';
+      return;
+    }
     const p = config.provider;
     if (p === 'local') { brainStatus.textContent = 'LOCAL'; brainStatus.style.color = '#cfeef7'; }
     else if (p === 'openai') { brainStatus.textContent = config.apiKey ? 'CHATGPT' : 'NO KEY'; brainStatus.style.color = config.apiKey ? '#6dffb5' : '#ffb86a'; }
@@ -424,9 +476,13 @@
       utter.rate = 1.02;
       utter.pitch = 1.05;
       utter.volume = 1;
-      utter.onstart = () => { speaking = true; setStatus('speaking', 'SPEAKING'); };
-      utter.onend = () => { speaking = false; if (!listening) setStatus('', 'STANDBY'); };
-      utter.onerror = () => { speaking = false; if (!listening) setStatus('', 'STANDBY'); };
+      utter.onstart = () => { speaking = true; window.BumbleVisual.speaking = true; setStatus('speaking', 'SPEAKING'); };
+      utter.onend = () => {
+        speaking = false; window.BumbleVisual.speaking = false;
+        if (!listening) setStatus('', 'STANDBY');
+        if (awaitingConfirm) startListening(false); // hear the yes or no
+      };
+      utter.onerror = () => { speaking = false; window.BumbleVisual.speaking = false; if (!listening) setStatus('', 'STANDBY'); };
       speechSynthesis.speak(utter);
     } catch (e) {
       console.warn('TTS error', e);
@@ -451,6 +507,7 @@
 
     rec.onstart = () => {
       listening = true;
+      window.BumbleVisual.listening = true;
       micBtn.classList.add('listening');
       setStatus('listening', 'LISTENING');
       voiceStatus.textContent = 'LISTENING';
@@ -495,6 +552,7 @@
 
     rec.onend = () => {
       listening = false;
+      window.BumbleVisual.listening = false;
       micBtn.classList.remove('listening');
       audioVal.textContent = 'IDLE';
       audioBar.style.width = '6%';
@@ -770,7 +828,7 @@
       const rem = parseReminder(raw);
       if (!rem) return `I can set a reminder, ${config.userName}. Try: "Remind me to call mom in 10 minutes" or "Remind me to study at 6:30 PM".`;
       scheduleReminder(rem);
-      return `Reminder set ${rem.label}: "${rem.what}", ${config.userName}. I will alert you while this app is open.`;
+      return `Reminder set ${rem.label}: "${rem.what}", ${config.userName}. I will alert you.`;
     }
 
     // Joke
@@ -912,12 +970,20 @@
     addMessage('user', raw);
     convo.push({ role: 'user', content: raw });
 
-    // Try local command first
-    const local = await handleLocalCommand(raw);
+    // With an AI key, only explicit offline commands are handled here, so that a sentence
+    // such as "tell mom I'll be late today" reaches the brain.
+    const offline = /^(take a note|note |remember that|show (my )?notes|my notes|clear notes|remind me|clear chat|stop listening|go to sleep)/i;
+    const useLocal = !native || (!awaitingConfirm && (offline.test(raw) || !nativeSettings().hasKey));
+    const local = useLocal ? await handleLocalCommand(raw) : null;
     if (local) {
       addMessage('assistant', local);
       convo.push({ role: 'assistant', content: local });
       speak(local);
+      return;
+    }
+
+    if (native) {
+      await submitNative(raw);
       return;
     }
 
@@ -1057,10 +1123,13 @@
 
   // -------------------- BOOT --------------------
   function boot() {
+    if (native) config.userName = nativeSettings().userName || config.userName;
     setBrainStatus();
     applyIdentity();
 
-    const welcome = `Good ${getGreetingTime()}, ${config.userName}. I am ${config.assistantName}, your personal assistant. Systems are online. ${config.provider === 'local' ? 'I am running in local mode. Connect ChatGPT, Gemini, or an OpenCode-compatible brain in Settings for full intelligence.' : `My ${config.provider} brain is connected.`} How may I help you?`;
+    if (native) config.continuous = false; // the Android wake word service replaces this mode
+    window.BumbleApp = { refresh: () => { if (native) config.userName = nativeSettings().userName || config.userName; setBrainStatus(); applyIdentity(); } };
+    const welcome = native ? `Good ${getGreetingTime()}, ${config.userName}. Bumble online.` : `Good ${getGreetingTime()}, ${config.userName}. I am ${config.assistantName}, your personal assistant. Systems are online. ${config.provider === 'local' ? 'I am running in local mode. Connect ChatGPT, Gemini, or an OpenCode-compatible brain in Settings for full intelligence.' : `My ${config.provider} brain is connected.`} How may I help you?`;
     addMessage('assistant', welcome);
     // Don't auto-speak on load (mobile browsers block it); speak after first interaction
     let firstInteraction = true;

@@ -1,0 +1,295 @@
+package com.bumble.assistant
+
+import android.Manifest
+import android.annotation.SuppressLint
+import android.app.NotificationManager
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.hardware.camera2.CameraCharacteristics
+import android.hardware.camera2.CameraManager
+import android.net.Uri
+import android.os.Build
+import android.provider.AlarmClock
+import android.provider.ContactsContract
+import android.provider.Settings
+import android.telecom.TelecomManager
+import android.telephony.PhoneNumberUtils
+import android.telephony.SmsManager
+import android.telephony.TelephonyManager
+import androidx.core.content.ContextCompat
+import java.util.Locale
+
+class Confirmation(val question: String, val run: () -> String)
+
+class Action(
+    val needsUnlock: Boolean = false,
+    val confirmation: Confirmation? = null,
+    val now: () -> String = { "" }
+)
+
+/** Turns the AI's function calls into real phone actions. */
+@SuppressLint("MissingPermission")
+object Actions {
+    private val contact = Param("contact", "string", "Contact name or alias, or a phone number")
+    private val message = Param("message", "string", "The message text, written as the user")
+
+    val tools = listOf(
+        Tool("send_whatsapp", "Send a WhatsApp message to a contact.", listOf(contact, message)),
+        Tool("send_sms", "Send an SMS text message to a contact.", listOf(contact, message)),
+        Tool("make_call", "Phone a contact.", listOf(contact)),
+        Tool("set_alarm", "Set an alarm in the clock app.", listOf(
+            Param("hour", "integer", "0-23"), Param("minute", "integer", "0-59"),
+            Param("label", "string", "Alarm label", false))),
+        Tool("set_timer", "Start a countdown timer.", listOf(Param("seconds", "integer", "Duration in seconds"))),
+        Tool("set_reminder", "Remind the user with a notification after some minutes.", listOf(
+            Param("text", "string", "What to remind about"), Param("minutes", "integer", "Minutes from now"))),
+        Tool("flashlight", "Turn the flashlight on or off.", listOf(Param("on", "boolean", "true for on"))),
+        Tool("do_not_disturb", "Turn Do Not Disturb on or off.", listOf(Param("on", "boolean", "true for on"))),
+        Tool("wifi_settings", "Open the Wi-Fi panel. Android does not let apps switch Wi-Fi directly."),
+        Tool("open_app", "Open an installed app by name.", listOf(Param("name", "string", "App name"))),
+        Tool("web_search", "Search the web in the browser.", listOf(Param("query", "string", "Search words"))),
+        Tool("read_notifications", "Read the latest phone notifications aloud."),
+        Tool("remember_contact", "Remember an alias for a contact, e.g. 'mom' is 'Lakshmi'.", listOf(
+            Param("alias", "string", "Nickname"), Param("name", "string", "Name in the phone contacts"))),
+        Tool("set_preference", "Remember the user's name or preferred tone.", listOf(
+            Param("key", "string", "Either userName or tone"), Param("value", "string", "New value"))),
+        Tool("set_away_mode", "Turn JARVIS Away Mode (auto-reply to missed calls) on or off.",
+            listOf(Param("on", "boolean", "true for on"))),
+        Tool("answer_call", "Answer the ringing phone call."),
+        Tool("decline_call", "Decline or end the current phone call, optionally texting the caller.",
+            listOf(Param("reply", "string", "Text message to send the caller", false))),
+        Tool("briefing", "Summarise missed calls and messages collected while away.")
+    )
+
+    private fun has(context: Context, permission: String) =
+        ContextCompat.checkSelfPermission(context, permission) == PackageManager.PERMISSION_GRANTED
+
+    private fun start(context: Context, intent: Intent): Boolean = try {
+        context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        true
+    } catch (_: Exception) {
+        false
+    }
+
+    private fun say(text: String) = Action(now = { text })
+
+    fun prepare(context: Context, call: ToolCall): Action {
+        val app = context.applicationContext
+        val prefs = Prefs(app)
+        val args = call.args
+        return when (call.name) {
+            "send_whatsapp" -> messageAction(app, args.optString("contact"), args.optString("message"), true)
+            "send_sms" -> messageAction(app, args.optString("contact"), args.optString("message"), false)
+            "make_call" -> withContact(app, args.optString("contact")) { name, number ->
+                Action(needsUnlock = true, confirmation = Confirmation("Call $name?") {
+                    val kind = if (has(app, Manifest.permission.CALL_PHONE)) Intent.ACTION_CALL else Intent.ACTION_DIAL
+                    if (start(context, Intent(kind, Uri.fromParts("tel", number, null)))) "Calling $name."
+                    else "I couldn't open the dialer."
+                })
+            }
+            "set_alarm" -> Action(now = {
+                val hour = args.optInt("hour")
+                val minute = args.optInt("minute")
+                val intent = Intent(AlarmClock.ACTION_SET_ALARM)
+                    .putExtra(AlarmClock.EXTRA_HOUR, hour)
+                    .putExtra(AlarmClock.EXTRA_MINUTES, minute)
+                    .putExtra(AlarmClock.EXTRA_MESSAGE, args.optString("label", "Bumble"))
+                    .putExtra(AlarmClock.EXTRA_SKIP_UI, true)
+                if (start(context, intent)) String.format(Locale.US, "Alarm set for %02d:%02d.", hour, minute)
+                else "I couldn't find a clock app."
+            })
+            "set_timer" -> Action(now = {
+                val intent = Intent(AlarmClock.ACTION_SET_TIMER)
+                    .putExtra(AlarmClock.EXTRA_LENGTH, args.optInt("seconds"))
+                    .putExtra(AlarmClock.EXTRA_SKIP_UI, true)
+                if (start(context, intent)) "Timer started." else "I couldn't find a clock app."
+            })
+            "set_reminder" -> Action(now = {
+                val minutes = args.optInt("minutes").coerceAtLeast(1)
+                val text = args.optString("text")
+                ReminderReceiver.schedule(app, "ai-" + System.currentTimeMillis(), text,
+                    System.currentTimeMillis() + minutes * 60_000L)
+                "I'll remind you in $minutes minutes: $text."
+            })
+            "flashlight" -> Action(now = { torch(app, args.optBoolean("on")) })
+            "do_not_disturb" -> Action(now = {
+                val manager = app.getSystemService(NotificationManager::class.java)
+                val on = args.optBoolean("on")
+                if (!manager.isNotificationPolicyAccessGranted) {
+                    start(context, Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS))
+                    "Allow Bumble to control Do Not Disturb on this screen, then ask again."
+                } else {
+                    manager.setInterruptionFilter(
+                        if (on) NotificationManager.INTERRUPTION_FILTER_PRIORITY
+                        else NotificationManager.INTERRUPTION_FILTER_ALL
+                    )
+                    if (on) "Do Not Disturb is on." else "Do Not Disturb is off."
+                }
+            })
+            "wifi_settings" -> Action(now = {
+                val action = if (Build.VERSION.SDK_INT >= 29) Settings.Panel.ACTION_WIFI else Settings.ACTION_WIFI_SETTINGS
+                start(context, Intent(action))
+                "Here's the Wi-Fi panel. Android won't let me flip it myself."
+            })
+            "open_app" -> Action(needsUnlock = true, now = { openApp(context, args.optString("name")) })
+            "web_search" -> Action(needsUnlock = true, now = {
+                val url = "https://www.google.com/search?q=" + Uri.encode(args.optString("query"))
+                if (start(context, Intent(Intent.ACTION_VIEW, Uri.parse(url)))) "Searching." else "I couldn't open a browser."
+            })
+            "read_notifications" -> Action(needsUnlock = true, now = {
+                if (!NotifyListener.enabled(app)) {
+                    "Turn on notification access for Bumble in Settings first."
+                } else {
+                    NotifyListener.summary()
+                }
+            })
+            "remember_contact" -> Action(now = {
+                prefs.addAlias(args.optString("alias"), args.optString("name"))
+                "Got it. ${args.optString("alias")} is ${args.optString("name")}."
+            })
+            "set_preference" -> Action(now = {
+                val key = args.optString("key")
+                if (key == "userName" || key == "tone") {
+                    prefs.put(key, args.optString("value"))
+                    "Noted."
+                } else "I can only remember your name and tone."
+            })
+            "set_away_mode" -> Action(needsUnlock = true, now = {
+                prefs.put("awayMode", args.optBoolean("on"))
+                if (args.optBoolean("on")) "Away Mode is on. I'll answer your missed calls with a text."
+                else "Away Mode is off."
+            })
+            "answer_call" -> Action(now = { answerCall(app) })
+            "decline_call" -> Action(now = { declineCall(app, args.optString("reply")) })
+            "briefing" -> Action(needsUnlock = true, now = { Calls.summary(app) })
+            else -> say("I don't know how to do that yet.")
+        }
+    }
+
+    private class Match(val name: String, val number: String)
+
+    private fun find(context: Context, query: String): List<Match> {
+        val uri = ContactsContract.CommonDataKinds.Phone.CONTENT_URI
+        val columns = arrayOf(
+            ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME,
+            ContactsContract.CommonDataKinds.Phone.NUMBER
+        )
+        val where = ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME + " LIKE ?"
+        val order = ContactsContract.CommonDataKinds.Phone.IS_SUPER_PRIMARY + " DESC"
+        val found = mutableListOf<Match>()
+        context.contentResolver.query(uri, columns, where, arrayOf("%$query%"), order)?.use {
+            while (it.moveToNext()) found += Match(it.getString(0).orEmpty(), it.getString(1).orEmpty())
+        }
+        val exact = found.filter { it.name.equals(query, true) }
+        return (exact.ifEmpty { found }).distinctBy { it.name.lowercase() }
+    }
+
+    private fun withContact(context: Context, spoken: String, then: (String, String) -> Action): Action {
+        val asked = spoken.trim()
+        if (asked.isEmpty()) return say("Who do you mean?")
+        if (Regex("^\\+?[0-9 ()-]{5,}$").matches(asked)) return then(asked, asked)
+        if (!has(context, Manifest.permission.READ_CONTACTS)) {
+            return say("I need the Contacts permission. Turn it on in Bumble's settings.")
+        }
+        val name = Prefs(context).aliases()[asked.lowercase()] ?: asked
+        val matches = find(context, name)
+        return when {
+            matches.isEmpty() -> say("I couldn't find $name in your contacts.")
+            matches.size > 1 -> say("I found " + matches.take(4).joinToString(", ") { it.name } + ". Which one?")
+            else -> then(matches[0].name, matches[0].number)
+        }
+    }
+
+    /** WhatsApp needs the full international number, digits only. */
+    private fun international(context: Context, number: String): String {
+        val telephony = context.getSystemService(TelephonyManager::class.java)
+        val country = telephony?.simCountryIso?.ifBlank { null } ?: Locale.getDefault().country
+        val formatted = PhoneNumberUtils.formatNumberToE164(number, country.uppercase(Locale.US)) ?: number
+        return formatted.filter { it.isDigit() }
+    }
+
+    private fun messageAction(context: Context, who: String, text: String, whatsApp: Boolean): Action {
+        if (text.isBlank()) return say("What should the message say?")
+        return withContact(context, who) { name, number ->
+            val via = if (whatsApp) "on WhatsApp" else "by text"
+            Action(needsUnlock = true, confirmation = Confirmation("Sending to $name $via: '$text' Send?") {
+                if (whatsApp) sendWhatsApp(context, name, number, text) else sendSms(context, name, number, text)
+            })
+        }
+    }
+
+    private fun sendWhatsApp(context: Context, name: String, number: String, text: String): String {
+        val url = Uri.parse(
+            "https://api.whatsapp.com/send?phone=" + international(context, number) + "&text=" + Uri.encode(text)
+        )
+        val automatic = SendService.enabled(context)
+        for (pkg in listOf("com.whatsapp", "com.whatsapp.w4b")) {
+            if (automatic) SendService.arm(pkg, text)
+            if (start(context, Intent(Intent.ACTION_VIEW, url).setPackage(pkg))) {
+                return if (automatic) "Opening WhatsApp to send it to $name."
+                else "I've opened the chat with $name. Press send, or enable Bumble's accessibility service."
+            }
+        }
+        SendService.disarm()
+        return "WhatsApp isn't installed."
+    }
+
+    fun sendSms(context: Context, name: String, number: String, text: String): String {
+        if (!has(context, Manifest.permission.SEND_SMS)) return "I need the SMS permission to send that."
+        return try {
+            @Suppress("DEPRECATION")
+            val manager = if (Build.VERSION.SDK_INT >= 31) context.getSystemService(SmsManager::class.java)
+            else SmsManager.getDefault()
+            manager.sendMultipartTextMessage(number, null, manager.divideMessage(text), null, null)
+            "Text sent to $name."
+        } catch (e: Exception) {
+            "The text failed: ${e.message}"
+        }
+    }
+
+    private fun torch(context: Context, on: Boolean): String = try {
+        val cameras = context.getSystemService(CameraManager::class.java)
+        val id = cameras.cameraIdList.first {
+            cameras.getCameraCharacteristics(it).get(CameraCharacteristics.FLASH_INFO_AVAILABLE) == true
+        }
+        cameras.setTorchMode(id, on)
+        if (on) "Flashlight on." else "Flashlight off."
+    } catch (_: Exception) {
+        "I couldn't control the flashlight."
+    }
+
+    private fun openApp(context: Context, name: String): String {
+        val pm = context.packageManager
+        val launcher = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+        val apps = pm.queryIntentActivities(launcher, 0)
+        val wanted = name.trim().lowercase()
+        val match = apps.firstOrNull { it.loadLabel(pm).toString().lowercase() == wanted }
+            ?: apps.firstOrNull { wanted.isNotEmpty() && it.loadLabel(pm).toString().lowercase().contains(wanted) }
+            ?: return "I couldn't find an app called $name."
+        val intent = pm.getLaunchIntentForPackage(match.activityInfo.packageName)
+        return if (intent != null && start(context, intent)) "Opening ${match.loadLabel(pm)}." else "I couldn't open it."
+    }
+
+    @Suppress("DEPRECATION")
+    private fun answerCall(context: Context): String {
+        if (Build.VERSION.SDK_INT < 26 || !has(context, Manifest.permission.ANSWER_PHONE_CALLS)) {
+            return "I need the phone permission to answer calls."
+        }
+        context.getSystemService(TelecomManager::class.java).acceptRingingCall()
+        return "Answering."
+    }
+
+    @Suppress("DEPRECATION")
+    private fun declineCall(context: Context, reply: String): String {
+        if (Build.VERSION.SDK_INT < 28 || !has(context, Manifest.permission.ANSWER_PHONE_CALLS)) {
+            return "I need the phone permission to decline calls."
+        }
+        val number = Calls.lastNumber(context)
+        val ended = context.getSystemService(TelecomManager::class.java).endCall()
+        if (!ended) return "There's no call to decline."
+        return if (reply.isNotBlank() && number.isNotBlank()) {
+            "Declined. " + sendSms(context, "the caller", number, reply)
+        } else "Declined."
+    }
+}

@@ -17,6 +17,10 @@ This project combines the original Jarvis-Android starter with a new Bumble assi
 
 This is a test (debug) build. To install a newer one you may need to uninstall the old app first, which erases its notes and settings.
 
+## Setup
+
+See [BUMBLE_SETUP.md](BUMBLE_SETUP.md) for API keys, permissions and limits.
+
 ## What you get
 
 - **Jarvis-style HUD**: holographic animated core, telemetry, command console.

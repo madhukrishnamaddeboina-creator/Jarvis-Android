@@ -1,0 +1,33 @@
+/* JARVIS HUD theme overrides */
+:root {
+  --bg: #050a0f; --bg-2: #08131b; --cyan: #00e5ff; --cyan-dim: rgba(0,229,255,0.12);
+  --line: rgba(0,229,255,0.18); --line-strong: rgba(0,229,255,0.55); --cyan-glow: 0 0 24px rgba(0,229,255,0.28);
+}
+body { background: radial-gradient(900px 600px at 50% -10%, rgba(0,229,255,0.09), transparent 60%), #050a0f;
+  font-family: 'Rajdhani', 'Share Tech Mono', 'Roboto Mono', monospace; }
+.brand-name, .card-label, .readout-value, .msg-meta { font-family: 'Orbitron', 'Roboto Mono', monospace; }
+#wave { display: block; width: 100%; height: 46px; margin: 4px 0; }
+
+#boot { position: fixed; inset: 0; z-index: 1000; background: #050a0f; display: flex; flex-direction: column;
+  align-items: center; justify-content: center; transition: opacity .5s; }
+#boot.done { opacity: 0; pointer-events: none; }
+#boot::before { content: ''; position: absolute; inset: 0;
+  background-image: linear-gradient(rgba(0,229,255,.06) 1px, transparent 1px), linear-gradient(90deg, rgba(0,229,255,.06) 1px, transparent 1px);
+  background-size: 34px 34px; }
+#boot::after { content: ''; position: absolute; inset: 0; pointer-events: none;
+  background: repeating-linear-gradient(to bottom, transparent 0 3px, rgba(0,229,255,.05) 3px 4px);
+  animation: scan 6s linear infinite; }
+@keyframes scan { from { background-position-y: 0; } to { background-position-y: 120px; } }
+#boot canvas { width: min(78vw, 320px); height: min(78vw, 320px); position: relative; }
+#bootText { position: relative; min-height: 1.6em; margin-top: 28px; color: #00e5ff; letter-spacing: .18em;
+  font: 14px 'Orbitron', 'Roboto Mono', monospace; text-transform: uppercase; transition: opacity .25s; }
+
+#android .field, #briefing .field { margin-bottom: 12px; }
+.perm { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 8px 0;
+  border-bottom: 1px solid var(--line); }
+.perm small { display: block; color: var(--muted); }
+.perm button { flex: 0 0 auto; }
+.perm .ok { color: var(--ok); }
+#briefing { margin-bottom: 14px; }
+#briefing ul { margin: 8px 0; padding-left: 18px; }
+.confirm-row { display: flex; gap: 10px; margin: 0 0 10px 52px; }
