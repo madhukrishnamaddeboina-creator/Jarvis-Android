@@ -7,6 +7,8 @@ import {
   CHANNELS,
   CHANNEL_FIELDS,
   CURRENCIES,
+  TYPE_ICONS,
+  TYPE_LABELS,
   displayPrice,
   fmtDate,
   isSafeHttpUrl,
@@ -35,6 +37,7 @@ interface ItemForm {
   currency: string;
   external_url: string;
   cover_url: string;
+  video_url: string;
   tags: string;
   status: Item['status'];
 }
@@ -48,6 +51,7 @@ const emptyForm: ItemForm = {
   currency: 'USD',
   external_url: '',
   cover_url: '',
+  video_url: '',
   tags: '',
   status: 'active',
 };
@@ -151,7 +155,7 @@ export function AdminPage() {
     const [itemsRes, channelsRes, logsRes, digestsRes] = await Promise.all([
       supabase
         .from('items')
-        .select('id,type,title,slug,description,price,currency,external_url,cover_url,tags,status,last_promoted_at,created_at,updated_at')
+        .select('id,type,title,slug,description,price,currency,external_url,cover_url,video_url,tags,status,last_promoted_at,created_at,updated_at')
         .order('created_at', { ascending: false })
         .limit(200),
       supabase
@@ -200,6 +204,7 @@ export function AdminPage() {
       currency: item.currency || 'USD',
       external_url: item.external_url || '',
       cover_url: item.cover_url || '',
+      video_url: item.video_url || '',
       tags: (item.tags || []).join(', '),
       status: item.status,
     });
@@ -214,10 +219,10 @@ export function AdminPage() {
   function validateItem(): string | null {
     const title = form.title.trim();
     const slug = slugify(form.slug || form.title);
-    const external = form.external_url.trim();
+    const external = form.external_url.trim() || form.video_url || form.cover_url.trim();
     if (!title) return 'Title is required.';
     if (!slug) return 'Slug is required.';
-    if (!external) return 'External URL is required.';
+    if (!external) return 'Add a link, a picture or a video.';
     if (!isSafeHttpUrl(external)) return 'External URL must start with http:// or https://';
     const price = normalizePrice(form.price);
     if (form.price.trim() !== '' && price === null) return 'Price must be a valid non-negative number.';
@@ -245,8 +250,9 @@ export function AdminPage() {
       description: form.description.trim(),
       price: normalizePrice(form.price),
       currency: form.currency,
-      external_url: form.external_url.trim(),
+      external_url: form.external_url.trim() || form.video_url || form.cover_url.trim(),
       cover_url: form.cover_url.trim() || null,
+      video_url: form.video_url || null,
       tags: parseTags(form.tags),
       status: form.status,
     };
@@ -307,6 +313,8 @@ export function AdminPage() {
         await supabase.storage.from('covers').remove([path]);
       }
     }
+    const videoPath = item.video_url?.split('/storage/v1/object/public/videos/')[1];
+    if (videoPath) await supabase.storage.from('videos').remove([decodeURIComponent(videoPath)]);
     setNotice({ tone: 'ok', text: 'Item deleted.' });
     if (form.id === item.id) resetForm();
     await loadAll();
@@ -353,6 +361,29 @@ export function AdminPage() {
     setUploading(false);
   }
 
+  async function uploadVideo(file: File) {
+    if (!user) return;
+    setNotice(null);
+    if (!['video/mp4', 'video/quicktime'].includes(file.type)) {
+      setNotice({ tone: 'err', text: 'Video must be an MP4 or MOV file.' });
+      return;
+    }
+    if (file.size > 50 * 1024 * 1024) {
+      setNotice({ tone: 'err', text: 'Video must be 50 MB or smaller (free plan limit).' });
+      return;
+    }
+    setUploading(true);
+    const path = `${user.id}/${crypto.randomUUID()}.${file.type === 'video/mp4' ? 'mp4' : 'mov'}`;
+    const { error } = await supabase.storage.from('videos').upload(path, file, { contentType: file.type });
+    if (error) setNotice({ tone: 'err', text: error.message });
+    else {
+      const { data } = supabase.storage.from('videos').getPublicUrl(path);
+      setForm((f) => ({ ...f, video_url: data.publicUrl }));
+      setNotice({ tone: 'ok', text: 'Video uploaded. Save the item to keep it.' });
+    }
+    setUploading(false);
+  }
+
   async function saveChannelConfig(channel: string, enabled: boolean, dailyLimit: number, configJson: Record<string, unknown>) {
     if (!user) return;
     setNotice(null);
@@ -379,19 +410,24 @@ export function AdminPage() {
     setRunning(true);
     setNotice(null);
     try {
-      const { data, error } = await supabase.functions.invoke('run-daily-marketing', {
-        body: { dryRun, source: 'admin_ui' },
-      });
-      if (error) {
-        setNotice({ tone: 'err', text: error.message || 'Function call failed.' });
-      } else {
-        setNotice({ tone: 'ok', text: dryRun ? 'Dry run completed.' : 'Marketing run completed.' });
-        // Show quick summary if present
-        if (data && typeof data === 'object' && 'results' in (data as Record<string, unknown>)) {
-          console.log('marketing run result', data);
+      const lines: string[] = [];
+      let failed = false;
+      // One after the other: both share the same run lock.
+      for (const name of ['run-daily-marketing', 'publish-social']) {
+        const { data, error } = await supabase.functions.invoke(name, { body: { dryRun, source: 'admin_ui' } });
+        if (error) {
+          failed = true;
+          lines.push(error.message || 'Function call failed.');
+          continue;
         }
-        await loadAll();
+        for (const r of (data?.results || []) as { channel: string; status: string; reason?: string; error?: string; copy?: string }[]) {
+          if (r.reason === 'disabled_or_not_configured') continue;
+          if (r.status === 'failed') failed = true;
+          lines.push(`${r.channel}: ${r.status}${r.error || r.reason ? ` (${r.error || r.reason})` : ''}${r.copy ? `\n${r.copy}` : ''}`);
+        }
       }
+      setNotice({ tone: failed ? 'err' : 'ok', text: `${dryRun ? 'Dry run' : 'Run'} finished.\n${lines.join('\n\n') || 'No channels are switched on.'}` });
+      await loadAll();
     } catch (err) {
       setNotice({ tone: 'err', text: err instanceof Error ? err.message : 'Function call failed.' });
     } finally {
@@ -469,7 +505,7 @@ export function AdminPage() {
       </div>
 
       {notice && (
-        <div className={`rounded-xl border px-4 py-3 text-sm ${notice.tone === 'ok' ? 'border-emerald-800/60 bg-emerald-950/30 text-emerald-200' : 'border-rose-800/60 bg-rose-950/30 text-rose-200'}`}>
+        <div className={`whitespace-pre-wrap rounded-xl border px-4 py-3 text-sm ${notice.tone === 'ok' ? 'border-emerald-800/60 bg-emerald-950/30 text-emerald-200' : 'border-rose-800/60 bg-rose-950/30 text-rose-200'}`}>
           {notice.text}
         </div>
       )}
@@ -502,6 +538,9 @@ export function AdminPage() {
                     <option value="book">Book</option>
                     <option value="product">Product</option>
                     <option value="website">Website</option>
+                    <option value="painting">Painting</option>
+                    <option value="sketch">Sketch</option>
+                    <option value="short_film">Short film</option>
                   </select>
                 </Field>
                 <Field label="Status">
@@ -533,8 +572,8 @@ export function AdminPage() {
                   </select>
                 </Field>
               </div>
-              <Field label="External URL" hint="Must be an http(s) URL.">
-                <input className={inputCls} type="url" value={form.external_url} onChange={(e) => setForm({ ...form, external_url: e.target.value })} placeholder="https://..." required />
+              <Field label="Link (optional)" hint="Where people should go. Leave empty to use the picture or video.">
+                <input className={inputCls} type="url" value={form.external_url} onChange={(e) => setForm({ ...form, external_url: e.target.value })} placeholder="https://..." />
               </Field>
               <Field label="Cover image" hint="JPEG/PNG/WebP/AVIF, max 5 MB. Stored in your private folder.">
                 <div className="flex gap-2 items-center">
@@ -554,6 +593,25 @@ export function AdminPage() {
               </Field>
               <Field label="Cover URL (optional)">
                 <input className={inputCls} type="url" value={form.cover_url} onChange={(e) => setForm({ ...form, cover_url: e.target.value })} placeholder="https://..." />
+              </Field>
+              <Field label="Video (reels, short films)" hint="MP4 or MOV, max 50 MB. Upright 9:16 works best for reels.">
+                <input
+                  className="block w-full text-sm text-slate-300"
+                  type="file"
+                  accept="video/mp4,video/quicktime"
+                  disabled={uploading}
+                  onChange={(e) => {
+                    const f = e.target.files?.[0];
+                    if (f) void uploadVideo(f);
+                    e.currentTarget.value = '';
+                  }}
+                />
+                {form.video_url && (
+                  <div className="mt-2 flex items-center gap-2 text-xs text-emerald-300">
+                    Video attached
+                    <button type="button" className={btnGhost} onClick={() => setForm((f) => ({ ...f, video_url: '' }))}>Remove</button>
+                  </div>
+                )}
               </Field>
               <Field label="Tags (comma separated)">
                 <input className={inputCls} value={form.tags} onChange={(e) => setForm({ ...form, tags: e.target.value })} placeholder="fiction, thriller" />
@@ -578,13 +636,13 @@ export function AdminPage() {
                   <div key={item.id} className="rounded-xl border border-slate-800 bg-slate-950/40 p-4">
                     <div className="flex gap-4">
                       <div className="h-20 w-20 flex-shrink-0 overflow-hidden rounded-lg bg-slate-800">
-                        {item.cover_url ? <img src={item.cover_url} alt={item.title} className="h-full w-full object-cover" /> : <div className="flex h-full w-full items-center justify-center text-2xl">{item.type === 'book' ? '📚' : item.type === 'product' ? '📦' : '🔗'}</div>}
+                        {item.cover_url ? <img src={item.cover_url} alt={item.title} className="h-full w-full object-cover" /> : <div className="flex h-full w-full items-center justify-center text-2xl">{TYPE_ICONS[item.type]}</div>}
                       </div>
                       <div className="min-w-0 flex-1">
                         <div className="flex flex-wrap items-center gap-2">
                           <div className="font-semibold truncate">{item.title}</div>
                           <Badge tone={item.status === 'active' ? 'green' : 'amber'}>{item.status}</Badge>
-                          <Badge tone="blue">{item.type}</Badge>
+                          <Badge tone="blue">{TYPE_LABELS[item.type]}</Badge>
                           {displayPrice(item.price, item.currency) && <span className="text-xs text-slate-400">{displayPrice(item.price, item.currency)}</span>}
                         </div>
                         <div className="mt-1 text-xs text-slate-500 truncate">/{item.slug} · {item.external_url}</div>

@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { Helmet } from 'react-helmet-async';
 import { supabase } from '../lib/supabase';
 import type { ItemPublic } from '../lib/types';
+import { TYPE_ICONS, TYPE_LABELS } from '../lib/utils';
 import { displayPrice, safeExternalUrl } from '../lib/utils';
 
 const inputCls =
@@ -26,13 +27,13 @@ function Badge({ children, tone = 'slate' }: { children: React.ReactNode; tone?:
   );
 }
 
-const PUBLIC_COLS = 'id,type,title,slug,description,price,currency,external_url,cover_url,tags,created_at';
+const PUBLIC_COLS = 'id,type,title,slug,description,price,currency,external_url,cover_url,video_url,tags,created_at';
 
 export function StorefrontPage() {
   const [items, setItems] = useState<ItemPublic[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
-  const [filter, setFilter] = useState<'all' | 'book' | 'product' | 'website'>('all');
+  const [filter, setFilter] = useState<'all' | ItemPublic['type']>('all');
   const [q, setQ] = useState('');
 
   useEffect(() => {
@@ -73,11 +74,14 @@ export function StorefrontPage() {
     });
   }, [items, filter, q]);
 
-  const tabs: Array<['all' | 'book' | 'product' | 'website', string]> = [
+  const tabs: Array<['all' | ItemPublic['type'], string]> = [
     ['all', 'All'],
     ['book', 'Books'],
     ['product', 'Products'],
     ['website', 'Websites'],
+    ['painting', 'Paintings'],
+    ['sketch', 'Sketches'],
+    ['short_film', 'Short films'],
   ];
 
   return (
@@ -95,7 +99,7 @@ export function StorefrontPage() {
         <div>
           <h1 className="text-3xl font-bold tracking-tight">Discover what I'm building &amp; sharing</h1>
           <p className="mt-2 max-w-2xl text-slate-400">
-            A curated hub of my books, products, and web projects. Everything in one place.
+            A curated hub of my books, paintings, sketches, short films, products and websites. Everything in one place.
           </p>
         </div>
         <div className="w-full md:w-72">
@@ -132,7 +136,7 @@ export function StorefrontPage() {
                       <img src={item.cover_url} alt={item.title} loading="lazy" className="h-full w-full object-cover transition duration-300 group-hover:scale-[1.02]" />
                     ) : (
                       <div className="flex h-full w-full items-center justify-center text-4xl">
-                        {item.type === 'book' ? '📚' : item.type === 'product' ? '📦' : '🔗'}
+                        {TYPE_ICONS[item.type]}
                       </div>
                     )}
                   </div>
@@ -140,7 +144,7 @@ export function StorefrontPage() {
                 <div className="p-5">
                   <div className="mb-2 flex items-center gap-2">
                     <Badge tone={item.type === 'book' ? 'blue' : item.type === 'product' ? 'green' : 'amber'}>
-                      {item.type}
+                      {TYPE_LABELS[item.type]}
                     </Badge>
                     {price && <span className="text-sm text-slate-300">{price}</span>}
                   </div>

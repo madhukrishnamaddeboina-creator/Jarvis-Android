@@ -3,9 +3,10 @@ import { Link, useParams } from 'react-router-dom';
 import { Helmet } from 'react-helmet-async';
 import { supabase } from '../lib/supabase';
 import type { ItemPublic } from '../lib/types';
+import { TYPE_ICONS, TYPE_LABELS } from '../lib/utils';
 import { displayPrice, safeExternalUrl } from '../lib/utils';
 
-const PUBLIC_COLS = 'id,type,title,slug,description,price,currency,external_url,cover_url,tags,created_at';
+const PUBLIC_COLS = 'id,type,title,slug,description,price,currency,external_url,cover_url,video_url,tags,created_at';
 
 export function ItemPage() {
   const { slug = '' } = useParams();
@@ -99,7 +100,7 @@ export function ItemPage() {
               <img src={item.cover_url} alt={item.title} className="h-full w-full object-cover" />
             ) : (
               <div className="flex h-full w-full items-center justify-center text-6xl">
-                {item.type === 'book' ? '📚' : item.type === 'product' ? '📦' : '🔗'}
+                {TYPE_ICONS[item.type]}
               </div>
             )}
           </div>
@@ -107,7 +108,7 @@ export function ItemPage() {
         <div>
           <div className="flex items-center gap-2 mb-3">
             <span className="inline-flex items-center rounded-full bg-sky-900/60 text-sky-300 px-2.5 py-0.5 text-xs font-medium">
-              {item.type}
+              {TYPE_LABELS[item.type]}
             </span>
             {price && <span className="text-slate-300">{price}</span>}
           </div>
@@ -118,6 +119,9 @@ export function ItemPage() {
               <span key={t} className="rounded bg-slate-800 px-2 py-0.5 text-xs text-slate-400">#{t}</span>
             ))}
           </div>
+          {item.video_url && (
+            <video className="mt-6 w-full rounded-xl" src={item.video_url} controls playsInline preload="metadata" />
+          )}
           <div className="mt-8">
             {href ? (
               <a
@@ -126,7 +130,7 @@ export function ItemPage() {
                 rel="noopener noreferrer"
                 className="inline-flex items-center justify-center rounded-lg bg-sky-600 hover:bg-sky-500 px-5 py-3 text-sm font-medium text-white"
               >
-                Visit {item.type === 'book' ? 'book' : item.type === 'product' ? 'product' : 'site'} →
+                Visit {item.type === 'website' ? 'site' : TYPE_LABELS[item.type].toLowerCase()} →
               </a>
             ) : (
               <span className="text-sm text-rose-300">External link is missing or invalid.</span>

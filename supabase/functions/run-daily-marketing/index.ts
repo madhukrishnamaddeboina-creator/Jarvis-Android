@@ -1,6 +1,6 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.49.4";
 
-type ItemType = "book" | "product" | "website";
+type ItemType = "book" | "product" | "website" | "painting" | "sketch" | "short_film";
 type Channel = "telegram" | "discord" | "bluesky" | "mastodon" | "webhook" | "instagram";
 
 interface Item {
@@ -68,6 +68,9 @@ function pickHook(item: Item) {
   const hooks: Record<ItemType, string[]> = {
     book: [`New read worth your time: ${item.title}`, `If you love a good story, meet ${item.title}`, `Book spotlight: ${item.title}`],
     product: [`Discover something useful: ${item.title}`, `Worth a look: ${item.title}`, `Product spotlight: ${item.title}`],
+    painting: [`New painting: ${item.title}`, `From my easel: ${item.title}`],
+    sketch: [`New sketch: ${item.title}`, `From my sketchbook: ${item.title}`],
+    short_film: [`Watch my short film: ${item.title}`, `Now showing: ${item.title}`],
     website: [`Check this out: ${item.title}`, `A link worth bookmarking: ${item.title}`, `Worth exploring: ${item.title}`],
   };
   const list = hooks[item.type];
@@ -79,6 +82,9 @@ function benefitLine(item: Item) {
   if (desc) return desc.length > 180 ? desc.slice(0, 177).trimEnd() + "..." : desc;
   if (item.type === "book") return "A fresh read you can dive into today.";
   if (item.type === "product") return "A practical pick designed to make life easier.";
+  if (item.type === "painting") return "An original painting.";
+  if (item.type === "sketch") return "An original sketch.";
+  if (item.type === "short_film") return "A short film worth a few minutes of your day.";
   return "A useful destination with something valuable to offer.";
 }
 
@@ -86,6 +92,9 @@ function hashtags(item: Item) {
   const base: Record<ItemType, string[]> = {
     book: ["#books", "#reading", "#bookrecommendation"],
     product: ["#products", "#newfind", "#shop"],
+    painting: ["#painting", "#art", "#artist"],
+    sketch: ["#sketch", "#drawing", "#art"],
+    short_film: ["#shortfilm", "#film", "#filmmaking"],
     website: ["#website", "#discover", "#online"],
   };
   const tagTags = (item.tags || [])
@@ -245,37 +254,12 @@ async function postWebhook(cfg: Record<string, unknown>, payload: unknown) {
   return { ok: true, status: res.status, body: text.slice(0, 500) };
 }
 
-async function postInstagram(cfg: Record<string, unknown>, text: string, imageUrl?: string | null) {
-  const igUserId = (cfg.ig_user_id || Deno.env.get("INSTAGRAM_IG_USER_ID")) as string;
-  const accessToken = (cfg.access_token || Deno.env.get("INSTAGRAM_ACCESS_TOKEN")) as string;
-  const apiVersion = (cfg.api_version as string) || "v20.0";
-  if (!igUserId || !accessToken) throw new Error("Instagram missing ig_user_id/access_token");
-  if (!imageUrl) throw new Error("Instagram requires a public cover image URL (upload a cover for this item)");
-  const base = `https://graph.facebook.com/${apiVersion}/${igUserId}`;
-  const createRes = await fetch(`${base}/media`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ image_url: imageUrl, caption: text.slice(0, 2200), access_token: accessToken }),
-  });
-  const createData = await createRes.json().catch(() => ({}));
-  if (!createRes.ok || !createData.id) throw new Error(`Instagram create media failed: ${JSON.stringify(createData)}`);
-  const publishRes = await fetch(`${base}/media_publish`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ creation_id: createData.id, access_token: accessToken }),
-  });
-  const publishData = await publishRes.json().catch(() => ({}));
-  if (!publishRes.ok || !publishData.id) throw new Error(`Instagram publish failed: ${JSON.stringify(publishData)}`);
-  return { creation_id: createData.id, published_id: publishData.id };
-}
-
 async function publish(channel: Channel, cfg: Record<string, unknown>, text: string, item: Item, targetUrl: string) {
   switch (channel) {
     case "telegram": return await postTelegram(cfg, text);
     case "discord": return await postDiscord(cfg, text);
     case "bluesky": return await postBluesky(cfg, text, targetUrl);
     case "mastodon": return await postMastodon(cfg, text, targetUrl);
-    case "instagram": return await postInstagram(cfg, text, item.cover_url);
     case "webhook": return await postWebhook(cfg, { text, item: { id: item.id, title: item.title, type: item.type, url: targetUrl }, channel });
     default: throw new Error(`Unsupported channel: ${channel}`);
   }
@@ -375,8 +359,9 @@ serve(async (req) => {
     // Pick the target item.
     let item: Item | null = null;
     if (body.itemId) {
-      const q = admin.from("items").select("*").eq("id", body.itemId).eq("status", "active").maybeSingle();
-      const { data } = callerUserId ? await q.eq("user_id", callerUserId) : await q;
+      let q = admin.from("items").select("*").eq("id", body.itemId).eq("status", "active");
+      if (callerUserId) q = q.eq("user_id", callerUserId);
+      const { data } = await q.maybeSingle();
       item = data as Item | null;
     } else {
       let q = admin
@@ -404,7 +389,7 @@ serve(async (req) => {
     const configMap = new Map<string, ChannelConfig>();
     for (const c of (configs || []) as ChannelConfig[]) configMap.set(c.channel, c);
 
-    const channels: Channel[] = ["telegram", "discord", "bluesky", "mastodon", "instagram", "webhook"];
+    const channels: Channel[] = ["telegram", "discord", "bluesky", "mastodon", "webhook"];
     const results: Array<Record<string, unknown>> = [];
 
     for (const channel of channels) {

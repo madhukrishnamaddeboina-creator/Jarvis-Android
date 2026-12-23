@@ -1,4 +1,4 @@
-﻿export type ItemType = 'book' | 'product' | 'website';
+export type ItemType = 'book' | 'product' | 'website' | 'painting' | 'sketch' | 'short_film';
 export type ItemStatus = 'active' | 'paused';
 
 export interface Item {
@@ -11,6 +11,7 @@ export interface Item {
   currency: string;
   external_url: string;
   cover_url: string | null;
+  video_url: string | null;
   tags: string[];
   status: ItemStatus;
   last_promoted_at: string | null;
@@ -28,6 +29,7 @@ export interface ItemPublic {
   currency: string;
   external_url: string;
   cover_url: string | null;
+  video_url: string | null;
   tags: string[];
   created_at: string;
 }

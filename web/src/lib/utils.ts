@@ -1,7 +1,7 @@
 export const CURRENCIES = ['USD', 'EUR', 'GBP', 'INR', 'AUD', 'CAD'] as const;
 export type Currency = (typeof CURRENCIES)[number];
 
-export const CHANNELS = ['telegram', 'discord', 'bluesky', 'mastodon', 'instagram', 'webhook'] as const;
+export const CHANNELS = ['telegram', 'discord', 'bluesky', 'mastodon', 'instagram', 'facebook', 'youtube', 'webhook'] as const;
 export const MANUAL_CHANNELS = ['linkedin', 'pinterest', 'goodreads'] as const;
 
 export const CHANNEL_FIELDS: Record<string, { key: string; label: string; placeholder: string; secret?: boolean }[]> = {
@@ -25,7 +25,17 @@ export const CHANNEL_FIELDS: Record<string, { key: string; label: string; placeh
   instagram: [
     { key: 'ig_user_id', label: 'Instagram Business/Creator ID', placeholder: '1784...' },
     { key: 'access_token', label: 'Long-lived Access Token', placeholder: 'EAA...', secret: true },
-    { key: 'api_version', label: 'Graph API Version (optional)', placeholder: 'v20.0' },
+    { key: 'api_version', label: 'Graph API Version (optional)', placeholder: 'v23.0' },
+  ],
+  facebook: [
+    { key: 'page_id', label: 'Facebook Page ID', placeholder: '1000...' },
+    { key: 'access_token', label: 'Page Access Token', placeholder: 'EAA...', secret: true },
+  ],
+  youtube: [
+    { key: 'client_id', label: 'OAuth Client ID', placeholder: '...apps.googleusercontent.com' },
+    { key: 'client_secret', label: 'OAuth Client Secret', placeholder: 'GOCSPX-...', secret: true },
+    { key: 'refresh_token', label: 'Refresh Token', placeholder: '1//...', secret: true },
+    { key: 'privacy', label: 'Privacy (public/unlisted/private)', placeholder: 'public' },
   ],
   webhook: [
     { key: 'webhook_url', label: 'Webhook URL', placeholder: 'https://...', secret: true },
@@ -83,3 +93,10 @@ export function displayPrice(price: number | null, currency: string): string | n
   if (!Number.isFinite(n)) return null;
   return `${currency} ${n.toFixed(2)}`;
 }
+
+export const TYPE_LABELS: Record<string, string> = {
+  book: 'Book', product: 'Product', website: 'Website', painting: 'Painting', sketch: 'Sketch', short_film: 'Short film',
+};
+export const TYPE_ICONS: Record<string, string> = {
+  book: '📚', product: '📦', website: '🔗', painting: '🎨', sketch: '✏️', short_film: '🎬',
+};
