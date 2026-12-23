@@ -7,9 +7,9 @@ interface Item {
   video_url: string | null; tags: string[];
 }
 type Config = Record<string, string>;
-type Channel = "instagram" | "facebook" | "youtube";
+type Channel = "instagram" | "facebook" | "youtube" | "pinterest";
 
-const CHANNELS: Channel[] = ["instagram", "facebook", "youtube"];
+const CHANNELS: Channel[] = ["instagram", "facebook", "youtube", "pinterest"];
 const GRAPH = "https://graph.facebook.com";
 
 // A different kind of ad each day.
@@ -145,10 +145,133 @@ async function postYouTube(cfg: Config, item: Item, ad: string) {
   return { id: data.id };
 }
 
-const POSTERS = { instagram: postInstagram, facebook: postFacebook, youtube: postYouTube };
+async function pinterestToken(cfg: Config) {
+  const res = await fetch("https://api.pinterest.com/v5/oauth/token", {
+    method: "POST",
+    headers: { Authorization: `Basic ${btoa(`${cfg.client_id}:${cfg.client_secret}`)}` },
+    body: new URLSearchParams({ grant_type: "refresh_token", refresh_token: cfg.refresh_token }),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!data.access_token) throw new Error(`Pinterest sign-in failed: ${data.message || res.status}. Press Connect again.`);
+  return data.access_token as string;
+}
+
+async function postPinterest(cfg: Config, item: Item, ad: string) {
+  if (!cfg.client_id || !cfg.client_secret || !cfg.refresh_token || !cfg.board_id) throw new Error("Pinterest is not connected yet. Press Connect.");
+  const token = await pinterestToken(cfg);
+  const isMedia = item.external_url === item.video_url;
+  const res = await fetch("https://api.pinterest.com/v5/pins", {
+    method: "POST",
+    headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+    body: JSON.stringify({
+      board_id: cfg.board_id, title: item.title.slice(0, 100), description: ad.slice(0, 800),
+      link: isMedia ? undefined : item.external_url,
+      media_source: { source_type: "image_url", url: item.cover_url },
+    }),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(`Pinterest: ${data.message || res.status}`);
+  return { id: data.id };
+}
+
+const POSTERS = { instagram: postInstagram, facebook: postFacebook, youtube: postYouTube, pinterest: postPinterest };
+
+// ---------- one-tap connection: the owner approves once and the keys are collected here ----------
+type Platform = "meta" | "youtube" | "pinterest";
+const STORED_AS: Record<Platform, string> = { meta: "facebook", youtube: "youtube", pinterest: "pinterest" };
+const callbackUrl = () => `${Deno.env.get("SUPABASE_URL")}/functions/v1/publish-social`;
+
+function approvalUrl(platform: Platform, clientId: string, state: string) {
+  const q = new URLSearchParams({ client_id: clientId, redirect_uri: callbackUrl(), response_type: "code", state });
+  if (platform === "youtube") {
+    q.set("scope", "https://www.googleapis.com/auth/youtube.upload");
+    q.set("access_type", "offline");
+    q.set("prompt", "consent");
+    return `https://accounts.google.com/o/oauth2/v2/auth?${q}`;
+  }
+  if (platform === "pinterest") {
+    q.set("scope", "boards:read,pins:read,pins:write,user_accounts:read");
+    return `https://www.pinterest.com/oauth/?${q}`;
+  }
+  q.set("scope", "pages_show_list,pages_read_engagement,pages_manage_posts,instagram_basic,instagram_content_publish,business_management");
+  return `https://www.facebook.com/v23.0/dialog/oauth?${q}`;
+}
+
+// deno-lint-ignore no-explicit-any
+type Db = any;
+
+async function saveChannel(db: Db, userId: string, channel: string, enabled: boolean, config: Config) {
+  const { data: row } = await db.from("channel_configs").select("id").eq("user_id", userId).eq("channel", channel).maybeSingle();
+  const values = { user_id: userId, channel, enabled, config_json: config };
+  const { error } = row
+    ? await db.from("channel_configs").update(values).eq("id", row.id)
+    : await db.from("channel_configs").insert({ ...values, daily_limit: 1 });
+  if (error) throw new Error(error.message);
+}
+
+async function finishConnect(db: Db, platform: Platform, userId: string, cfg: Config, code: string) {
+  const app = { client_id: cfg.client_id, client_secret: cfg.client_secret };
+  const exchange = { code, redirect_uri: callbackUrl(), grant_type: "authorization_code" };
+  if (platform === "youtube") {
+    const t = await fetch("https://oauth2.googleapis.com/token", { method: "POST", body: new URLSearchParams({ ...app, ...exchange }) }).then((r) => r.json());
+    if (!t.refresh_token) throw new Error(t.error_description || t.error || "Google sent no refresh token");
+    await saveChannel(db, userId, "youtube", true, { ...app, refresh_token: t.refresh_token, privacy: "public" });
+    return "YouTube is connected.";
+  }
+  if (platform === "pinterest") {
+    const headers = { Authorization: `Basic ${btoa(`${app.client_id}:${app.client_secret}`)}` };
+    const t = await fetch("https://api.pinterest.com/v5/oauth/token", { method: "POST", headers, body: new URLSearchParams(exchange) }).then((r) => r.json());
+    if (!t.refresh_token) throw new Error(t.message || "Pinterest sent no refresh token");
+    const boards = await fetch("https://api.pinterest.com/v5/boards?page_size=25", { headers: { Authorization: `Bearer ${t.access_token}` } }).then((r) => r.json());
+    const board = boards.items?.[0];
+    if (!board) throw new Error("Create a board on Pinterest first, then press Connect again.");
+    await saveChannel(db, userId, "pinterest", true, { ...app, refresh_token: t.refresh_token, board_id: board.id });
+    return `Pinterest is connected. Pins go to the board "${board.name}".`;
+  }
+  const token = async (params: Record<string, string>) => {
+    const res = await fetch(`${GRAPH}/v23.0/oauth/access_token?${new URLSearchParams({ ...app, ...params })}`);
+    const data = await res.json().catch(() => ({}));
+    if (!data.access_token) throw new Error(data.error?.message || "Facebook sent no token");
+    return data.access_token as string;
+  };
+  const short = await token({ code, redirect_uri: callbackUrl() });
+  const long = await token({ grant_type: "fb_exchange_token", fb_exchange_token: short });
+  const { data: pages = [] } = await graph("v23.0", "me/accounts?fields=name,id,access_token,instagram_business_account", long);
+  // deno-lint-ignore no-explicit-any
+  const page = pages.find((p: any) => p.instagram_business_account) || pages[0];
+  if (!page) throw new Error("No Facebook Page was shared. Press Connect again and tick your Page.");
+  await saveChannel(db, userId, "facebook", true, { ...app, page_id: page.id, access_token: page.access_token });
+  const ig = page.instagram_business_account?.id;
+  if (!ig) return `Facebook Page "${page.name}" is connected. No Instagram business account is linked to it yet.`;
+  await saveChannel(db, userId, "instagram", true, { ig_user_id: ig, access_token: page.access_token });
+  return `Facebook Page "${page.name}" and Instagram are connected.`;
+}
+
+// The page the platform sends the owner back to. The one-time random "state" proves who started it.
+async function handleCallback(db: Db, req: Request) {
+  const q = new URL(req.url).searchParams;
+  const state = q.get("state") || "";
+  const reply = (text: string, status = 200) => new Response(text, { status, headers: { "Content-Type": "text/plain; charset=utf-8" } });
+  if (!state) return reply("Method not allowed", 405);
+  const { data: rows } = await db.from("channel_configs").select("*").eq("config_json->>oauth_state", state);
+  const row = rows?.[0];
+  if (!row || Number(row.config_json.oauth_expires) < Date.now()) return reply("This link has expired. Go back to the app and press Connect again.", 400);
+  const cfg = row.config_json as Config;
+  const code = q.get("code");
+  if (!code) return reply("Not connected: you did not approve access. You can press Connect again.", 400);
+  try {
+    const done = await finishConnect(db, cfg.oauth_platform as Platform, row.user_id, cfg, code);
+    return reply(`${done}\n\nYou can close this page and go back to the Marketing Hub app.`);
+  } catch (err) {
+    return reply(`Not connected: ${err instanceof Error ? err.message : String(err)}`, 400);
+  }
+}
 
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
+  if (req.method === "GET") {
+    return await handleCallback(createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!), req);
+  }
   if (req.method !== "POST") return json({ error: "Method not allowed" }, 405);
   if ((Deno.env.get("KILL_SWITCH") || "").toLowerCase() === "true") return json({ ok: false, error: "KILL_SWITCH is enabled" }, 503);
 
@@ -168,7 +291,24 @@ Deno.serve(async (req) => {
     if (!row) return json({ error: "Forbidden: admin access required" }, 403);
     ownerId = user.id;
   }
-  const { dryRun = false } = await req.json().catch(() => ({}));
+  const { dryRun = false, action, platform, clientId, clientSecret } = await req.json().catch(() => ({}));
+
+  if (action === "connect") {
+    if (!ownerId) return json({ error: "Sign in to connect an account" }, 401);
+    if (!Object.hasOwn(STORED_AS, platform) || !clientId?.trim() || !clientSecret?.trim()) return json({ ok: false, error: "Enter both codes first" });
+    const channel = STORED_AS[platform as Platform];
+    const { data: row } = await admin.from("channel_configs").select("*").eq("user_id", ownerId).eq("channel", channel).maybeSingle();
+    const state = crypto.randomUUID();
+    try {
+      await saveChannel(admin, ownerId, channel, row?.enabled ?? false, {
+        ...(row?.config_json || {}), client_id: clientId.trim(), client_secret: clientSecret.trim(),
+        oauth_state: state, oauth_expires: String(Date.now() + 15 * 60000), oauth_platform: platform,
+      });
+    } catch (err) {
+      return json({ ok: false, error: (err as Error).message });
+    }
+    return json({ ok: true, url: approvalUrl(platform as Platform, clientId.trim(), state) });
+  }
 
   const { data: locked } = await admin.rpc("try_marketing_run_lock");
   if (locked === false) return json({ ok: false, error: "Another marketing run is already in progress" }, 409);

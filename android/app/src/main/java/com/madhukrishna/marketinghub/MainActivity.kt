@@ -67,7 +67,7 @@ class MainActivity : AppCompatActivity() {
             ): Boolean {
                 fileCallback?.onReceiveValue(null)
                 fileCallback = callback
-                picker.launch("image/*")
+                picker.launch(if (params.acceptTypes.any { it.startsWith("video") }) "video/*" else "image/*")
                 return true
             }
         }

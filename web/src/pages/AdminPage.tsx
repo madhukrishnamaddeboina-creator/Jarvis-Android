@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Helmet } from 'react-helmet-async';
 import { supabase } from '../lib/supabase';
 import { useAuth } from '../lib/auth';
+import { SUPABASE_URL } from '../lib/config';
 import type { ChannelConfig, DailyDigest, Item, MarketingLog } from '../lib/types';
 import {
   CHANNELS,
@@ -664,6 +665,7 @@ export function AdminPage() {
 
       {tab === 'channels' && (
         <div className="grid gap-4 md:grid-cols-2">
+          <ConnectCard />
           {CHANNELS.map((channel) => (
             <ChannelCard
               key={channel}
@@ -674,7 +676,7 @@ export function AdminPage() {
           ))}
           <div className="rounded-2xl border border-slate-800 bg-slate-900/40 p-5 md:col-span-2">
             <h3 className="font-semibold">Manual channels (no API auto-post)</h3>
-            <p className="mt-1 text-sm text-slate-400">LinkedIn, Pinterest, and Goodreads are included in the daily digest for manual copy-paste posting.</p>
+            <p className="mt-1 text-sm text-slate-400">LinkedIn and Goodreads are included in the daily digest for manual copy-paste posting.</p>
           </div>
         </div>
       )}
@@ -736,6 +738,66 @@ export function AdminPage() {
               </div>
             )}
           </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+const PLATFORMS = [
+  { id: 'meta', name: 'Instagram + Facebook Page', idLabel: 'Meta App ID', secretLabel: 'Meta App Secret' },
+  { id: 'youtube', name: 'YouTube', idLabel: 'Google Client ID', secretLabel: 'Google Client Secret' },
+  { id: 'pinterest', name: 'Pinterest', idLabel: 'Pinterest App ID', secretLabel: 'Pinterest App Secret' },
+];
+
+function ConnectCard() {
+  const [platform, setPlatform] = useState(PLATFORMS[0]);
+  const [clientId, setClientId] = useState('');
+  const [clientSecret, setClientSecret] = useState('');
+  const [link, setLink] = useState('');
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  const callback = `${SUPABASE_URL}/functions/v1/publish-social`;
+
+  async function connect() {
+    setBusy(true);
+    setError('');
+    setLink('');
+    const { data, error: err } = await supabase.functions.invoke('publish-social', {
+      body: { action: 'connect', platform: platform.id, clientId, clientSecret },
+    });
+    if (err || !data?.url) setError(data?.error || err?.message || 'Could not start the connection.');
+    else setLink(data.url);
+    setBusy(false);
+  }
+
+  return (
+    <div className="rounded-2xl border border-sky-800 bg-slate-900/60 p-5 md:col-span-2 space-y-3">
+      <h3 className="font-semibold">Connect an account</h3>
+      <div className="flex flex-wrap gap-2">
+        {PLATFORMS.map((p) => (
+          <button key={p.id} className={p.id === platform.id ? btnPrimary : btnGhost}
+            onClick={() => { setPlatform(p); setClientId(''); setClientSecret(''); setLink(''); setError(''); }}>
+            {p.name}
+          </button>
+        ))}
+      </div>
+      <p className="text-xs text-slate-400">Redirect URL to paste into that platform's app settings (once):</p>
+      <code className="block break-all rounded bg-slate-950 p-2 text-xs select-all">{callback}</code>
+      <Field label={platform.idLabel}>
+        <input className={inputCls} value={clientId} onChange={(e) => setClientId(e.target.value)} autoComplete="off" />
+      </Field>
+      <Field label={platform.secretLabel}>
+        <input className={inputCls} type="password" value={clientSecret} onChange={(e) => setClientSecret(e.target.value)} autoComplete="off" />
+      </Field>
+      <button className={btnPrimary} disabled={busy || !clientId || !clientSecret} onClick={() => void connect()}>
+        {busy ? 'Please wait...' : 'Connect'}
+      </button>
+      {error && <div className="text-sm text-rose-300">{error}</div>}
+      {link && (
+        <div className="text-sm">
+          <a className={btnPrimary} href={link} target="_blank" rel="noopener noreferrer">Approve in browser</a>
+          <p className="mt-2 text-slate-400">After approving, come back here and press Refresh.</p>
         </div>
       )}
     </div>

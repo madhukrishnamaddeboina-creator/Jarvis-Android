@@ -1,8 +1,8 @@
 export const CURRENCIES = ['USD', 'EUR', 'GBP', 'INR', 'AUD', 'CAD'] as const;
 export type Currency = (typeof CURRENCIES)[number];
 
-export const CHANNELS = ['telegram', 'discord', 'bluesky', 'mastodon', 'instagram', 'facebook', 'youtube', 'webhook'] as const;
-export const MANUAL_CHANNELS = ['linkedin', 'pinterest', 'goodreads'] as const;
+export const CHANNELS = ['telegram', 'discord', 'bluesky', 'mastodon', 'instagram', 'facebook', 'youtube', 'pinterest', 'webhook'] as const;
+export const MANUAL_CHANNELS = ['linkedin', 'goodreads'] as const;
 
 export const CHANNEL_FIELDS: Record<string, { key: string; label: string; placeholder: string; secret?: boolean }[]> = {
   telegram: [
@@ -36,6 +36,12 @@ export const CHANNEL_FIELDS: Record<string, { key: string; label: string; placeh
     { key: 'client_secret', label: 'OAuth Client Secret', placeholder: 'GOCSPX-...', secret: true },
     { key: 'refresh_token', label: 'Refresh Token', placeholder: '1//...', secret: true },
     { key: 'privacy', label: 'Privacy (public/unlisted/private)', placeholder: 'public' },
+  ],
+  pinterest: [
+    { key: 'client_id', label: 'Pinterest App ID', placeholder: '1500000' },
+    { key: 'client_secret', label: 'Pinterest App Secret', placeholder: '...', secret: true },
+    { key: 'refresh_token', label: 'Refresh Token (filled by Connect)', placeholder: '', secret: true },
+    { key: 'board_id', label: 'Board ID (filled by Connect)', placeholder: '' },
   ],
   webhook: [
     { key: 'webhook_url', label: 'Webhook URL', placeholder: 'https://...', secret: true },
