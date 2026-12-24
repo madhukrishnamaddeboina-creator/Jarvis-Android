@@ -1,6 +1,7 @@
 package com.bumble.assistant
 
 import android.Manifest
+import android.app.KeyguardManager
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -22,6 +23,7 @@ import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
+import org.json.JSONArray
 import org.json.JSONObject
 import org.vosk.Model
 import org.vosk.Recognizer
@@ -57,6 +59,11 @@ class WakeService : Service(), RecognitionListener {
             return START_NOT_STICKY
         }
         instance = this
+        // Started again after a settings change: listen with the new phrase list.
+        if (model != null) {
+            suspendListening()
+            resume()
+        }
         if (model == null) {
             StorageService.unpack(this, "model-wake", "model",
                 { loaded ->
@@ -75,7 +82,10 @@ class WakeService : Service(), RecognitionListener {
             != PackageManager.PERMISSION_GRANTED
         ) return
         try {
-            val rec = Recognizer(loaded, 16000f, "[\"hey bumble\", \"[unk]\"]")
+            val phrases = mutableListOf("hey bumble")
+            if (Prefs(this).flag("screenControl")) phrases += CONTROLS.map { "bumble $it" }
+            phrases += "[unk]"
+            val rec = Recognizer(loaded, 16000f, JSONArray(phrases).toString())
             recognizer = rec
             speech = SpeechService(rec, 16000f).also { it.startListening(this) }
             Log.i(TAG, "listening")
@@ -96,7 +106,17 @@ class WakeService : Service(), RecognitionListener {
 
     private fun check(json: String?, key: String) {
         val heard = runCatching { JSONObject(json.orEmpty()).optString(key) }.getOrDefault("")
-        if (speech == null || !heard.contains("hey bumble")) return
+        if (speech == null) return
+        // Screen commands act only on a finished phrase, so one sentence means one swipe.
+        if (key == "text" && Prefs(this).flag("screenControl")) {
+            val command = CONTROLS.firstOrNull { heard.trim() == "bumble $it" }
+            if (command != null) {
+                // Never touch the lock screen.
+                if (!getSystemService(KeyguardManager::class.java).isKeyguardLocked) SendService.control(command)
+                return
+            }
+        }
+        if (!heard.contains("hey bumble")) return
         suspendListening()
         wake()
         // If the HUD could not be shown, start listening again shortly.
@@ -177,6 +197,7 @@ class WakeService : Service(), RecognitionListener {
     companion object {
         private const val TAG = "BumbleWake"
         private const val ACTION_STOP = "stop"
+        private val CONTROLS = listOf("next", "previous", "like", "pause", "back", "home")
         const val ALERT_ID = 42
 
         private var instance: WakeService? = null

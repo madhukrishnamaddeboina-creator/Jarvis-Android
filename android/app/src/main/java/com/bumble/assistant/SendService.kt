@@ -1,6 +1,8 @@
 package com.bumble.assistant
 
 import android.accessibilityservice.AccessibilityService
+import android.accessibilityservice.GestureDescription
+import android.graphics.Path
 import android.content.ComponentName
 import android.content.Context
 import android.provider.Settings
@@ -32,9 +34,54 @@ class SendService : AccessibilityService() {
 
     override fun onInterrupt() {}
 
+    override fun onServiceConnected() {
+        instance = this
+    }
+
+    override fun onDestroy() {
+        instance = null
+        super.onDestroy()
+    }
+
+    private fun swipe(fromY: Float, toY: Float) {
+        val size = resources.displayMetrics
+        val path = Path().apply {
+            moveTo(size.widthPixels * 0.5f, size.heightPixels * fromY)
+            lineTo(size.widthPixels * 0.5f, size.heightPixels * toY)
+        }
+        dispatchGesture(GestureDescription.Builder()
+            .addStroke(GestureDescription.StrokeDescription(path, 0, 250)).build(), null, null)
+    }
+
+    private fun tap(times: Int) {
+        val size = resources.displayMetrics
+        val path = Path().apply { moveTo(size.widthPixels * 0.5f, size.heightPixels * 0.45f) }
+        val gesture = GestureDescription.Builder()
+        repeat(times) { gesture.addStroke(GestureDescription.StrokeDescription(path, it * 120L, 50)) }
+        dispatchGesture(gesture.build(), null, null)
+    }
+
     private class Target(val pkg: String, val text: String, val until: Long)
 
     companion object {
+        @Volatile
+        private var instance: SendService? = null
+
+        /** Acts on whatever app is on screen. Returns false if the accessibility service is off. */
+        fun control(command: String): Boolean {
+            val service = instance ?: return false
+            when (command) {
+                "next" -> service.swipe(0.75f, 0.2f)
+                "previous" -> service.swipe(0.25f, 0.8f)
+                "like" -> service.tap(2)
+                "pause" -> service.tap(1)
+                "back" -> service.performGlobalAction(GLOBAL_ACTION_BACK)
+                "home" -> service.performGlobalAction(GLOBAL_ACTION_HOME)
+                else -> return false
+            }
+            return true
+        }
+
         @Volatile
         private var armed: Target? = null
 

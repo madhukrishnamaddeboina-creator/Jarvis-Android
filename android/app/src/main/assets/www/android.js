@@ -37,6 +37,7 @@
   field('openAiUrl', 'OpenAI-compatible endpoint (optional, https)', 'text');
   field('tone', 'Preferred tone', 'text', 'warm and lightly witty');
   field('persona', 'Extra instructions for Bumble', 'area');
+  field('style', 'How I text (paste a few of your own messages)', 'area', 'haan bro coming in 10 min');
   field('aliases', 'Contact aliases, one per line', 'area', 'mom = Lakshmi');
   field('awayMessage', 'Away Mode reply (blank = default)', 'area', "I'm currently away, this is Bumble...");
 
@@ -52,6 +53,8 @@
   };
   toggle('wakeWord', '"Hey Bumble" wake word');
   toggle('awayMode', 'JARVIS Away Mode');
+  toggle('screenControl', 'Voice screen control: "bumble next / previous / like / pause / back / home"');
+  toggle('handsFree', 'Hands-free on locked phone with Bluetooth audio (anyone near the phone could use it)');
   panel.appendChild(flags);
 
   const perms = make('div', 'field-full');
@@ -69,7 +72,7 @@
     ['phone', 'Phone', 'Calls, answer, decline, detect missed calls'],
     ['sms', 'SMS', 'Text messages and away replies'],
     ['screening', 'Caller ID and spam app', 'Lets Bumble see who is calling'],
-    ['accessibility', 'Accessibility', 'Presses Send in WhatsApp after you confirm'],
+    ['accessibility', 'Accessibility', 'Sends in WhatsApp, and scrolls by voice'],
     ['listener', 'Notification access', 'Reads notifications aloud'],
     ['dnd', 'Do Not Disturb', 'Turn Do Not Disturb on and off']
   ];

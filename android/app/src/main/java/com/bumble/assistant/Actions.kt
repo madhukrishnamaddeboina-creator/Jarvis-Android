@@ -30,6 +30,8 @@ class Action(
     val needsUnlock: Boolean = false,
     val confirmation: Confirmation? = null,
     val private: Boolean = false,
+    /** May run on a locked phone when the owner has switched hands-free on. */
+    val handsFree: Boolean = false,
     val now: () -> String = { "" }
 )
 
@@ -70,7 +72,10 @@ object Actions {
         Tool("set_volume", "Set the media volume.", listOf(Param("percent", "integer", "0-100"))),
         Tool("battery_status", "Tell the battery level."),
         Tool("navigate", "Show a place on the map.", listOf(Param("place", "string", "Place or address"))),
-        Tool("open_camera", "Open the camera.")
+        Tool("open_camera", "Open the camera."),
+        Tool("reply_message", "Reply to someone who recently messaged the user (WhatsApp, Instagram, Telegram, Messenger, SMS).",
+            listOf(Param("name", "string", "Sender or chat name"), message)),
+        Tool("open_reels", "Open Instagram Reels to watch.")
     )
 
     private fun has(context: Context, permission: String) =
@@ -93,7 +98,7 @@ object Actions {
             "send_whatsapp" -> messageAction(app, args.optString("contact"), args.optString("message"), true)
             "send_sms" -> messageAction(app, args.optString("contact"), args.optString("message"), false)
             "make_call" -> withContact(app, args.optString("contact")) { name, number ->
-                Action(needsUnlock = true, confirmation = Confirmation("Call $name?") {
+                Action(needsUnlock = true, handsFree = true, confirmation = Confirmation("Call $name?") {
                     val kind = if (has(app, Manifest.permission.CALL_PHONE)) Intent.ACTION_CALL else Intent.ACTION_DIAL
                     if (start(context, Intent(kind, Uri.fromParts("tel", number, null)))) "Calling $name."
                     else "I couldn't open the dialer."
@@ -181,7 +186,7 @@ object Actions {
             "decline_call" -> {
                 val text = args.optString("reply")
                 if (text.isBlank()) Action(now = { declineCall(app, "") })
-                else Action(needsUnlock = true, confirmation = Confirmation("Decline and text the caller: '$text' Send?") {
+                else Action(needsUnlock = true, handsFree = true, confirmation = Confirmation("Decline and text the caller: '$text' Send?") {
                     declineCall(app, text)
                 })
             }
@@ -197,6 +202,14 @@ object Actions {
                 val place = args.optString("place")
                 val uri = Uri.parse("geo:0,0?q=" + Uri.encode(place))
                 if (start(context, Intent(Intent.ACTION_VIEW, uri))) "Showing $place on the map." else "I couldn't find a map app."
+            })
+            "reply_message" -> replyAction(app, args.optString("name"), args.optString("message"))
+            "open_reels" -> Action(needsUnlock = true, now = {
+                val intent = Intent(Intent.ACTION_VIEW, Uri.parse("https://www.instagram.com/reels/"))
+                    .setPackage("com.instagram.android")
+                if (!start(context, intent)) "Instagram isn't installed."
+                else if (prefs.flag("screenControl")) "Opening reels. Say bumble next to scroll."
+                else "Opening reels."
             })
             "open_camera" -> Action(needsUnlock = true, now = {
                 if (start(context, Intent(MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA))) "Camera open."
@@ -252,9 +265,28 @@ object Actions {
         if (text.isBlank()) return say("What should the message say?")
         return withContact(context, who) { name, number ->
             val via = if (whatsApp) "on WhatsApp" else "by text"
-            Action(needsUnlock = true, confirmation = Confirmation("Sending to $name $via: '$text' Send?") {
+            // A locked phone cannot open WhatsApp, so only texts work hands-free here.
+            Action(needsUnlock = true, handsFree = !whatsApp, confirmation = Confirmation("Sending to $name $via: '$text' Send?") {
                 if (whatsApp) sendWhatsApp(context, name, number, text) else sendSms(context, name, number, text)
             })
+        }
+    }
+
+    private fun replyAction(context: Context, who: String, text: String): Action {
+        if (text.isBlank()) return say("What should the reply say?")
+        if (!NotifyListener.enabled(context)) return say("Turn on notification access for Bumble first.")
+        val found = NotifyListener.find(who)
+        val names = found.map { it.who }.distinct()
+        return when {
+            found.isEmpty() -> say("I have no recent message from $who to reply to.")
+            names.size > 1 -> say("I have messages from " + names.take(4).joinToString(", ") + ". Which one?")
+            else -> {
+                val chat = found.first()
+                Action(needsUnlock = true, handsFree = true,
+                    confirmation = Confirmation("Reply to ${chat.who} on ${chat.app}: '$text' Send?") {
+                        chat.send(context, text)
+                    })
+            }
         }
     }
 

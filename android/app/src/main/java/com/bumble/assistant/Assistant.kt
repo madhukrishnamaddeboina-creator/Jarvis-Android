@@ -2,6 +2,9 @@ package com.bumble.assistant
 
 import android.app.KeyguardManager
 import android.content.Context
+import android.media.AudioDeviceInfo
+import android.media.AudioManager
+import android.os.Build
 import android.util.Log
 import org.json.JSONObject
 import java.net.HttpURLConnection
@@ -46,6 +49,19 @@ object Assistant {
     private fun locked(context: Context) =
         context.getSystemService(KeyguardManager::class.java).isKeyguardLocked
 
+    /** Opt-in, and only while a Bluetooth audio device is connected. */
+    private fun handsFree(context: Context): Boolean {
+        if (!Prefs(context).flag("handsFree")) return false
+        val devices = context.getSystemService(AudioManager::class.java).getDevices(AudioManager.GET_DEVICES_OUTPUTS)
+        return devices.any {
+            it.type == AudioDeviceInfo.TYPE_BLUETOOTH_A2DP || it.type == AudioDeviceInfo.TYPE_BLUETOOTH_SCO ||
+                (Build.VERSION.SDK_INT >= 31 && it.type == AudioDeviceInfo.TYPE_BLE_HEADSET)
+        }
+    }
+
+    private fun blocked(context: Context, needsUnlock: Boolean, allowedHandsFree: Boolean) =
+        needsUnlock && locked(context) && !(allowedHandsFree && handsFree(context))
+
     /** Answers with JSON: {text, provider, confirm, unlock, error}. */
     fun ask(context: Context, input: String, done: (String) -> Unit) {
         worker.execute {
@@ -81,7 +97,7 @@ object Assistant {
             if (System.currentTimeMillis() - pendingSince > 120_000) {
                 pending = null
             } else if (yes.matches(words)) {
-                if (waiting.needsUnlock && locked(context)) {
+                if (blocked(context, waiting.needsUnlock, waiting.handsFree)) {
                     return reply("Unlock your phone first, then say yes.", confirm = true, unlock = true)
                 }
                 pending = null
@@ -113,13 +129,13 @@ object Assistant {
         }
         val action = Actions.prepare(context, call)
         action.confirmation?.let {
-            pending = Pending(it.run, action.needsUnlock)
+            pending = Pending(it.run, action.needsUnlock, action.handsFree)
             pendingSince = System.currentTimeMillis()
             if (!isLocked) remember(input, it.question)
-            return reply(it.question, result.provider, confirm = true, unlock = action.needsUnlock && locked(context))
+            return reply(it.question, result.provider, confirm = true, unlock = blocked(context, action.needsUnlock, action.handsFree))
         }
-        if (action.needsUnlock && locked(context)) {
-            pending = Pending(action.now, true)
+        if (blocked(context, action.needsUnlock, action.handsFree)) {
+            pending = Pending(action.now, true, action.handsFree)
             pendingSince = System.currentTimeMillis()
             return reply("Unlock your phone first, then say yes.", result.provider, confirm = true, unlock = true)
         }
@@ -129,7 +145,7 @@ object Assistant {
         return reply(outcome, result.provider)
     }
 
-    private class Pending(val run: () -> String, val needsUnlock: Boolean)
+    private class Pending(val run: () -> String, val needsUnlock: Boolean, val handsFree: Boolean)
 
     private fun persona(prefs: Prefs, isLocked: Boolean): String {
         val now = SimpleDateFormat("EEEE d MMMM yyyy, h:mm a", Locale.US).format(Date())
@@ -147,6 +163,8 @@ object Assistant {
                 append("The phone is locked. Do not reveal personal details. ")
                 return@buildString
             }
+            val style = prefs.text("style")
+            if (style.isNotBlank()) append("When writing a message or reply for the user, copy the way they write. Their examples: $style. ")
             if (aliases.isNotEmpty()) append("Contact aliases: $aliases. ")
             val extra = prefs.text("persona")
             if (extra.isNotBlank()) append(extra)

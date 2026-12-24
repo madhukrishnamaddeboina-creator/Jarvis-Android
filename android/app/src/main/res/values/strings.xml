@@ -1,4 +1,4 @@
 <resources>
     <string name="app_name">Bumble</string>
-    <string name="send_service_description">Presses Send in WhatsApp, only right after you confirm a message in Bumble. It looks at WhatsApp screens only.</string>
+    <string name="send_service_description">Presses Send in WhatsApp, only right after you confirm a message in Bumble. If you turn on voice screen control, it also scrolls and taps when you say so. It reads WhatsApp screens only.</string>
 </resources>
