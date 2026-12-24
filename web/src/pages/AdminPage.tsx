@@ -525,6 +525,8 @@ export function AdminPage() {
         <button className={btnGhost} onClick={() => void loadAll()} disabled={loading}>{loading ? 'Refreshing...' : 'Refresh'}</button>
       </div>
 
+      <PostingStatus channels={channels} logs={logs} />
+
       {tab === 'items' && (
         <div className="grid gap-6 lg:grid-cols-[420px_minmax(0,1fr)]">
           <div className="rounded-2xl border border-slate-800 bg-slate-900/50 p-5">
@@ -740,6 +742,31 @@ export function AdminPage() {
           </div>
         </div>
       )}
+    </div>
+  );
+}
+
+// What the automatic posting is doing, without reading the logs.
+function PostingStatus({ channels, logs }: { channels: ChannelConfig[]; logs: MarketingLog[] }) {
+  const on = channels.filter((c) => c.enabled);
+  return (
+    <div className="rounded-2xl border border-slate-800 bg-slate-900/50 p-4 text-sm space-y-2">
+      <h2 className="font-semibold">Posting status</h2>
+      {on.length === 0 && <p className="text-amber-300">No account is switched on, so nothing is being posted. Open Channels to connect one.</p>}
+      {on.map((c) => {
+        const last = logs.find((l) => l.channel === c.channel && l.status !== 'skipped');
+        const failed = last?.status === 'failed';
+        return (
+          <div key={c.channel} className="flex gap-2">
+            <span className="w-24 shrink-0 capitalize">{c.channel}</span>
+            <span className={`min-w-0 break-words ${failed ? 'text-rose-300' : 'text-slate-400'}`}>
+              {!last ? 'No post yet' : failed
+                ? `Failed ${fmtDate(last.created_at)}: ${String((last.response_meta as { error?: string })?.error || 'unknown error')}`
+                : `Posted ${fmtDate(last.created_at)}`}
+            </span>
+          </div>
+        );
+      })}
     </div>
   );
 }

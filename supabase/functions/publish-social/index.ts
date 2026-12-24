@@ -12,6 +12,15 @@ type Channel = "instagram" | "facebook" | "youtube" | "pinterest";
 const CHANNELS: Channel[] = ["instagram", "facebook", "youtube", "pinterest"];
 const GRAPH = "https://graph.facebook.com";
 
+// Removes keys and tokens from an error message before it is stored or shown.
+function scrub(message: string, cfg: Record<string, unknown>) {
+  let out = message.replace(/bot\d+:[\w-]+/g, "bot***").replace(/(api\/webhooks\/)[\w/-]+/g, "$1***");
+  for (const [key, value] of Object.entries(cfg)) {
+    if (/token|secret|password|webhook/i.test(key) && typeof value === "string" && value.length >= 8) out = out.split(value).join("***");
+  }
+  return out.slice(0, 500);
+}
+
 // A different kind of ad each day.
 const STYLES = [
   { name: "announcement", hook: "Just shared:", ask: "Take a look and tell me what you think.", brief: "a short, proud announcement" },
@@ -98,7 +107,7 @@ async function postInstagram(cfg: Config, item: Item, ad: string) {
     const { status_code } = await graph(v, `${box.id}?fields=status_code`, token);
     if (status_code === "FINISHED") break;
     if (status_code === "ERROR" || status_code === "EXPIRED") throw new Error("Instagram rejected the file. Check its size, length and format.");
-    if (i >= 18) throw new Error("Instagram was still processing the video. It will be tried again next run.");
+    if (i >= 18) throw new Error("Instagram was still processing the video. It will be tried again on a later day.");
     await sleep(5000);
   }
   return await graph(v, `${id}/media_publish`, token, { creation_id: box.id });
@@ -257,6 +266,8 @@ async function handleCallback(db: Db, req: Request) {
   const row = rows?.[0];
   if (!row || Number(row.config_json.oauth_expires) < Date.now()) return reply("This link has expired. Go back to the app and press Connect again.", 400);
   const cfg = row.config_json as Config;
+  const { oauth_state: _used, oauth_expires: _e, ...kept } = cfg;
+  await db.from("channel_configs").update({ config_json: kept }).eq("id", row.id);
   const code = q.get("code");
   if (!code) return reply("Not connected: you did not approve access. You can press Connect again.", 400);
   try {
@@ -321,21 +332,23 @@ Deno.serve(async (req) => {
     const results = await Promise.all((configs || []).map(async (cfg) => {
       const channel = cfg.channel as Channel;
       const startOfDay = new Date(Date.now()).setUTCHours(0, 0, 0, 0);
-      const { data: sent } = await admin.from("marketing_logs").select("item_id,created_at")
-        .eq("channel", channel).eq("status", "sent").order("created_at", { ascending: false }).limit(1000);
-      const today = (sent || []).filter((l) => Date.parse(l.created_at) >= startOfDay).length;
+      const { data: tried } = await admin.from("marketing_logs").select("item_id,created_at,status")
+        .eq("channel", channel).in("status", ["sent", "failed"]).order("created_at", { ascending: false }).limit(1000);
+      const sent = (tried || []).filter((l) => l.status === "sent");
+      const today = sent.filter((l) => Date.parse(l.created_at) >= startOfDay).length;
       if (!dryRun && today >= Math.max(1, cfg.daily_limit || 1)) return { channel, status: "skipped", reason: "daily_limit_reached" };
 
-      // When each work was last posted here.
+      // When each work was last tried here. Failures count too, so one broken file cannot block the queue.
       const last = new Map<string, number>();
-      for (const l of sent || []) if (!last.has(l.item_id)) last.set(l.item_id, Date.parse(l.created_at));
+      for (const l of tried || []) if (!last.has(l.item_id)) last.set(l.item_id, Date.parse(l.created_at));
+      const posted = new Set(sent.map((l) => l.item_id));
       const { data: items } = await admin.from("items").select("*").eq("user_id", cfg.user_id).eq("status", "active")
         .order("created_at", { ascending: false }).limit(500);
       const usable = ((items || []) as Item[]).filter((i) => (channel === "youtube" ? i.video_url : i.video_url || i.cover_url));
       // New work first, then the one that has waited longest, so there is a post every day.
       // YouTube is the exception: each video is uploaded only once.
       const item = usable
-        .filter((i) => channel !== "youtube" || !last.has(i.id))
+        .filter((i) => channel !== "youtube" || !posted.has(i.id))
         .sort((a, b) => (last.get(a.id) || 0) - (last.get(b.id) || 0))[0];
       if (!item) {
         const reason = !usable.length
@@ -353,7 +366,7 @@ Deno.serve(async (req) => {
         meta = { response: await POSTERS[channel]((cfg.config_json || {}) as Config, item, ad) };
       } catch (err) {
         status = "failed";
-        meta = { error: err instanceof Error ? err.message : String(err) };
+        meta = { error: scrub(err instanceof Error ? err.message : String(err), (cfg.config_json || {}) as Config) };
       }
       await admin.from("marketing_logs").insert({ item_id: item.id, channel, status, generated_copy: ad, response_meta: { ...meta, style: style.name } });
       return { channel, status, title: item.title, error: meta.error };

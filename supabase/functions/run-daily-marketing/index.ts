@@ -41,6 +41,15 @@ function json(body: unknown, status = 200) {
   });
 }
 
+// Removes keys and tokens from an error message before it is stored or shown.
+function scrub(message: string, cfg: Record<string, unknown>) {
+  let out = message.replace(/bot\d+:[\w-]+/g, "bot***").replace(/(api\/webhooks\/)[\w/-]+/g, "$1***");
+  for (const [key, value] of Object.entries(cfg)) {
+    if (/token|secret|password|webhook/i.test(key) && typeof value === "string" && value.length >= 8) out = out.split(value).join("***");
+  }
+  return out.slice(0, 500);
+}
+
 function isSafeHttpUrl(value: string) {
   try {
     const u = new URL(value);
@@ -193,7 +202,29 @@ function fitPost(text: string, max: number, url: string, urlWeight = url.length)
   return `${head}\u2026\n\n${url}`;
 }
 
-async function postBluesky(cfg: Record<string, unknown>, text: string, url: string) {
+// Bluesky accepts pictures up to 1 MB. A bigger or unreadable one is left out and the text still posts.
+async function blueskyPicture(service: string, jwt: string, item: Item) {
+  if (!item.cover_url || !isSafeHttpUrl(item.cover_url)) return undefined;
+  try {
+    const img = await fetch(item.cover_url, { signal: AbortSignal.timeout(15000) });
+    const type = img.headers.get("content-type") || "";
+    if (!img.ok || !/^image\/(jpeg|png|webp)/.test(type) || Number(img.headers.get("content-length") || 0) > 1000000) return undefined;
+    const bytes = await img.arrayBuffer();
+    if (bytes.byteLength > 1000000) return undefined;
+    const res = await fetch(`${service}/xrpc/com.atproto.repo.uploadBlob`, {
+      method: "POST",
+      headers: { "Content-Type": type, "Authorization": `Bearer ${jwt}` },
+      body: bytes,
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || !data.blob) return undefined;
+    return { $type: "app.bsky.embed.images", images: [{ image: data.blob, alt: item.title }] };
+  } catch {
+    return undefined;
+  }
+}
+
+async function postBluesky(cfg: Record<string, unknown>, text: string, url: string, item: Item) {
   const identifier = (cfg.identifier || Deno.env.get("BLUESKY_IDENTIFIER")) as string;
   const password = (cfg.app_password || Deno.env.get("BLUESKY_APP_PASSWORD")) as string;
   const service = ((cfg.service as string) || Deno.env.get("BLUESKY_SERVICE") || "https://bsky.social").replace(/\/$/, "");
@@ -213,13 +244,14 @@ async function postBluesky(cfg: Record<string, unknown>, text: string, url: stri
     index: { byteStart: bytes(post.slice(0, at)), byteEnd: bytes(post.slice(0, at + url.length)) },
     features: [{ $type: "app.bsky.richtext.facet#link", uri: url }],
   }];
+  const embed = await blueskyPicture(service, session.accessJwt, item);
   const postRes = await fetch(`${service}/xrpc/com.atproto.repo.createRecord`, {
     method: "POST",
     headers: { "Content-Type": "application/json", "Authorization": `Bearer ${session.accessJwt}` },
     body: JSON.stringify({
       repo: session.did,
       collection: "app.bsky.feed.post",
-      record: { $type: "app.bsky.feed.post", text: post, facets, createdAt: new Date().toISOString() },
+      record: { $type: "app.bsky.feed.post", text: post, facets, embed, createdAt: new Date().toISOString() },
     }),
   });
   const data = await postRes.json().catch(() => ({}));
@@ -244,9 +276,13 @@ async function postMastodon(cfg: Record<string, unknown>, text: string, url: str
 async function postWebhook(cfg: Record<string, unknown>, payload: unknown) {
   const url = (cfg.webhook_url || Deno.env.get("CUSTOM_WEBHOOK_URL")) as string;
   if (!url) throw new Error("Webhook missing webhook_url");
+  let extra = (cfg.headers as Record<string, string>) || {};
+  if (typeof cfg.headers_json === "string" && cfg.headers_json.trim()) {
+    try { extra = JSON.parse(cfg.headers_json); } catch { throw new Error("Webhook Extra Headers is not valid JSON"); }
+  }
   const res = await fetch(url, {
     method: "POST",
-    headers: { "Content-Type": "application/json", ...((cfg.headers as Record<string, string>) || {}) },
+    headers: { "Content-Type": "application/json", ...extra },
     body: JSON.stringify(payload),
   });
   const text = await res.text().catch(() => "");
@@ -258,7 +294,7 @@ async function publish(channel: Channel, cfg: Record<string, unknown>, text: str
   switch (channel) {
     case "telegram": return await postTelegram(cfg, text);
     case "discord": return await postDiscord(cfg, text);
-    case "bluesky": return await postBluesky(cfg, text, targetUrl);
+    case "bluesky": return await postBluesky(cfg, text, targetUrl, item);
     case "mastodon": return await postMastodon(cfg, text, targetUrl);
     case "webhook": return await postWebhook(cfg, { text, item: { id: item.id, title: item.title, type: item.type, url: targetUrl }, channel });
     default: throw new Error(`Unsupported channel: ${channel}`);
@@ -266,7 +302,7 @@ async function publish(channel: Channel, cfg: Record<string, unknown>, text: str
 }
 
 function buildDigest(item: Item) {
-  const manualChannels = ["linkedin", "pinterest", "goodreads"] as const;
+  const manualChannels = ["linkedin", "goodreads"] as const;
   const lines: string[] = [];
   lines.push(`# Daily Marketing Digest`);
   lines.push("");
@@ -395,16 +431,8 @@ serve(async (req) => {
     for (const channel of channels) {
       const cfg = configMap.get(channel);
       if (!cfg || !cfg.enabled) {
+        // Not written to the logs: a line per switched-off channel every day would bury real failures.
         results.push({ channel, status: "skipped", reason: "disabled_or_not_configured" });
-        if (!dryRun) {
-          await admin.from("marketing_logs").insert({
-            item_id: item.id,
-            channel,
-            status: "skipped",
-            generated_copy: null,
-            response_meta: { reason: "disabled_or_not_configured" },
-          });
-        }
         continue;
       }
 
@@ -443,7 +471,7 @@ serve(async (req) => {
         await admin.from("marketing_logs").insert({ item_id: item.id, channel, status: "sent", generated_copy: copy, response_meta: { response } });
         results.push({ channel, status: "sent" });
       } catch (err) {
-        const message = err instanceof Error ? err.message : String(err);
+        const message = scrub(err instanceof Error ? err.message : String(err), (cfg.config_json || {}) as Record<string, unknown>);
         await admin.from("marketing_logs").insert({ item_id: item.id, channel, status: "failed", generated_copy: copy, response_meta: { error: message } });
         results.push({ channel, status: "failed", error: message });
       }

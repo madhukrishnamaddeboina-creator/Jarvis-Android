@@ -11,8 +11,8 @@ android {
         applicationId = "com.madhukrishna.marketinghub"
         minSdk = 26
         targetSdk = 34
-        versionCode = 1
-        versionName = "1.0.0"
+        versionCode = (System.getenv("GITHUB_RUN_NUMBER") ?: "0").toInteger() + 100
+        versionName = "1.1.0"
 
         vectorDrawables {
             useSupportLibrary = true
@@ -20,8 +20,11 @@ android {
     }
 
     buildTypes {
-        debug {
-            debuggable = true
+        release {
+            // Not debuggable, so the sign-in cannot be read out over USB debugging.
+            debuggable = false
+            minifyEnabled = false
+            signingConfig = signingConfigs.debug
         }
     }
 

@@ -31,17 +31,28 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.7"
+      # The same signing key every time, so a new APK installs over the old one.
+      - uses: actions/cache@v4
+        with:
+          path: ~/.android/debug.keystore
+          key: marketinghub-signing-key-v1
+      - name: Create the signing key on first run
+        run: |
+          mkdir -p ~/.android
+          [ -f ~/.android/debug.keystore ] || keytool -genkeypair -keystore ~/.android/debug.keystore \
+            -storepass android -keypass android -alias androiddebugkey -keyalg RSA -keysize 2048 \
+            -validity 10000 -dname "CN=Marketing Hub"
       - name: Build APK
         working-directory: android
-        run: gradle assembleDebug
+        run: gradle assembleRelease
       - name: Publish release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          cp android/app/build/outputs/apk/debug/app-debug.apk MarketingHub.apk
+          cp android/app/build/outputs/apk/release/app-release.apk MarketingHub.apk
           if gh release view marketing-latest >/dev/null 2>&1; then
             gh release upload marketing-latest MarketingHub.apk --clobber
           else
             gh release create marketing-latest MarketingHub.apk --target "$GITHUB_SHA" --latest=false \
-              --title "Marketing Hub (Android)" --notes "Android test (debug) build of Marketing Hub."
+              --title "Marketing Hub (Android)" --notes "Android build of Marketing Hub."
           fi
