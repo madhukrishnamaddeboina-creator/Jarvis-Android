@@ -8,6 +8,10 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.hardware.camera2.CameraCharacteristics
 import android.hardware.camera2.CameraManager
+import android.media.AudioManager
+import android.os.BatteryManager
+import android.provider.MediaStore
+import android.view.KeyEvent
 import android.net.Uri
 import android.os.Build
 import android.provider.AlarmClock
@@ -25,6 +29,7 @@ class Confirmation(val question: String, val run: () -> String)
 class Action(
     val needsUnlock: Boolean = false,
     val confirmation: Confirmation? = null,
+    val private: Boolean = false,
     val now: () -> String = { "" }
 )
 
@@ -59,7 +64,13 @@ object Actions {
         Tool("answer_call", "Answer the ringing phone call."),
         Tool("decline_call", "Decline or end the current phone call, optionally texting the caller.",
             listOf(Param("reply", "string", "Text message to send the caller", false))),
-        Tool("briefing", "Summarise missed calls and messages collected while away.")
+        Tool("briefing", "Summarise missed calls and messages collected while away."),
+        Tool("media_control", "Control music or video that is playing.", listOf(
+            Param("command", "string", "One of: play, pause, next, previous"))),
+        Tool("set_volume", "Set the media volume.", listOf(Param("percent", "integer", "0-100"))),
+        Tool("battery_status", "Tell the battery level."),
+        Tool("navigate", "Show a place on the map.", listOf(Param("place", "string", "Place or address"))),
+        Tool("open_camera", "Open the camera.")
     )
 
     private fun has(context: Context, permission: String) =
@@ -113,7 +124,7 @@ object Actions {
                 "I'll remind you in $minutes minutes: $text."
             })
             "flashlight" -> Action(now = { torch(app, args.optBoolean("on")) })
-            "do_not_disturb" -> Action(now = {
+            "do_not_disturb" -> Action(needsUnlock = true, now = {
                 val manager = app.getSystemService(NotificationManager::class.java)
                 val on = args.optBoolean("on")
                 if (!manager.isNotificationPolicyAccessGranted) {
@@ -137,32 +148,60 @@ object Actions {
                 val url = "https://www.google.com/search?q=" + Uri.encode(args.optString("query"))
                 if (start(context, Intent(Intent.ACTION_VIEW, Uri.parse(url)))) "Searching." else "I couldn't open a browser."
             })
-            "read_notifications" -> Action(needsUnlock = true, now = {
+            "read_notifications" -> Action(needsUnlock = true, private = true, now = {
                 if (!NotifyListener.enabled(app)) {
                     "Turn on notification access for Bumble in Settings first."
                 } else {
                     NotifyListener.summary()
                 }
             })
-            "remember_contact" -> Action(now = {
-                prefs.addAlias(args.optString("alias"), args.optString("name"))
-                "Got it. ${args.optString("alias")} is ${args.optString("name")}."
-            })
-            "set_preference" -> Action(now = {
+            "remember_contact" -> {
+                val alias = args.optString("alias")
+                val name = args.optString("name")
+                Action(needsUnlock = true, confirmation = Confirmation("Remember that '$alias' means $name?") {
+                    prefs.addAlias(alias, name)
+                    "Got it. $alias is $name."
+                })
+            }
+            "set_preference" -> {
                 val key = args.optString("key")
-                if (key == "userName" || key == "tone") {
-                    prefs.put(key, args.optString("value"))
+                val value = args.optString("value").take(60).replace("\n", " ")
+                if (key != "userName" && key != "tone") say("I can only remember your name and tone.")
+                else Action(needsUnlock = true, confirmation = Confirmation("Change your ${if (key == "tone") "tone" else "name"} to '$value'?") {
+                    prefs.put(key, value)
                     "Noted."
-                } else "I can only remember your name and tone."
-            })
+                })
+            }
             "set_away_mode" -> Action(needsUnlock = true, now = {
                 prefs.put("awayMode", args.optBoolean("on"))
                 if (args.optBoolean("on")) "Away Mode is on. I'll answer your missed calls with a text."
                 else "Away Mode is off."
             })
             "answer_call" -> Action(now = { answerCall(app) })
-            "decline_call" -> Action(now = { declineCall(app, args.optString("reply")) })
-            "briefing" -> Action(needsUnlock = true, now = { Calls.summary(app) })
+            "decline_call" -> {
+                val text = args.optString("reply")
+                if (text.isBlank()) Action(now = { declineCall(app, "") })
+                else Action(needsUnlock = true, confirmation = Confirmation("Decline and text the caller: '$text' Send?") {
+                    declineCall(app, text)
+                })
+            }
+            "briefing" -> Action(needsUnlock = true, private = true, now = { Calls.summary(app) })
+            "media_control" -> Action(now = { media(app, args.optString("command")) })
+            "set_volume" -> Action(now = { volume(app, args.optInt("percent")) })
+            "battery_status" -> Action(now = {
+                val level = app.getSystemService(BatteryManager::class.java)
+                    .getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY)
+                "The battery is at $level percent."
+            })
+            "navigate" -> Action(needsUnlock = true, now = {
+                val place = args.optString("place")
+                val uri = Uri.parse("geo:0,0?q=" + Uri.encode(place))
+                if (start(context, Intent(Intent.ACTION_VIEW, uri))) "Showing $place on the map." else "I couldn't find a map app."
+            })
+            "open_camera" -> Action(needsUnlock = true, now = {
+                if (start(context, Intent(MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA))) "Camera open."
+                else "I couldn't open the camera."
+            })
             else -> say("I don't know how to do that yet.")
         }
     }
@@ -269,6 +308,30 @@ object Actions {
             ?: return "I couldn't find an app called $name."
         val intent = pm.getLaunchIntentForPackage(match.activityInfo.packageName)
         return if (intent != null && start(context, intent)) "Opening ${match.loadLabel(pm)}." else "I couldn't open it."
+    }
+
+    private fun media(context: Context, command: String): String {
+        val key = when (command.lowercase()) {
+            "play" -> KeyEvent.KEYCODE_MEDIA_PLAY
+            "pause" -> KeyEvent.KEYCODE_MEDIA_PAUSE
+            "next" -> KeyEvent.KEYCODE_MEDIA_NEXT
+            "previous" -> KeyEvent.KEYCODE_MEDIA_PREVIOUS
+            else -> return "I can play, pause, skip or go back."
+        }
+        val audio = context.getSystemService(AudioManager::class.java)
+        audio.dispatchMediaKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, key))
+        audio.dispatchMediaKeyEvent(KeyEvent(KeyEvent.ACTION_UP, key))
+        return "Done."
+    }
+
+    private fun volume(context: Context, percent: Int): String = try {
+        val audio = context.getSystemService(AudioManager::class.java)
+        val level = percent.coerceIn(0, 100)
+        val max = audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
+        audio.setStreamVolume(AudioManager.STREAM_MUSIC, (max * level + 50) / 100, 0)
+        "Volume set to $level percent."
+    } catch (_: SecurityException) {
+        "Android didn't let me change the volume."
     }
 
     @Suppress("DEPRECATION")

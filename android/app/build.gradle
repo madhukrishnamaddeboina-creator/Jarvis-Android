@@ -39,7 +39,10 @@ android {
     }
 
     buildTypes {
+        // Not debuggable, so the saved API keys cannot be pulled out over USB.
+        // Signed with the same key as earlier builds, so it installs over them.
         release {
+            signingConfig = signingConfigs.debug
             minifyEnabled = false
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),

@@ -13,7 +13,7 @@ check() {
   echo "OK: $2"
 }
 
-adb install -g android/app/build/outputs/apk/debug/app-debug.apk
+adb install -g android/app/build/outputs/apk/release/app-release.apk
 adb root && sleep 5
 adb logcat -c
 adb shell am start -W -n $P/.MainActivity

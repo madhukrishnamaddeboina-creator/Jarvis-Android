@@ -48,12 +48,12 @@ jobs:
 
       - name: Test and build
         working-directory: android
-        run: gradle testDebugUnitTest assembleDebug
+        run: gradle testDebugUnitTest assembleRelease
 
       - uses: actions/upload-artifact@v4
         with:
-          name: Bumble-debug-apk
-          path: android/app/build/outputs/apk/debug/app-debug.apk
+          name: Bumble-apk
+          path: android/app/build/outputs/apk/release/app-release.apk
 
       # Installs the APK on an emulator and checks that it starts and the wake service listens.
       - name: Allow the emulator to use hardware acceleration
@@ -74,8 +74,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          cp android/app/build/outputs/apk/debug/app-debug.apk Bumble.apk
+          cp android/app/build/outputs/apk/release/app-release.apk Bumble.apk
           gh release create "bumble-v${{ github.run_number }}" Bumble.apk \
             --target "$GITHUB_SHA" --latest \
             --title "Bumble build ${{ github.run_number }}" \
-            --notes "Android test (debug) build. Download Bumble.apk and open it on your phone."
+            --notes "Download Bumble.apk and open it on your phone."
