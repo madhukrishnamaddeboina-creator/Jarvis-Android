@@ -106,8 +106,9 @@ class VoiceBridge(
         val out = JSONObject()
         textSettings.forEach { out.put(it, prefs.text(it)) }
         flagSettings.forEach { out.put(it, prefs.flag(it)) }
-        out.put("hasKey", prefs.brain.geminiKey.isNotBlank() || prefs.brain.openAiKey.isNotBlank())
-        out.put("first", if (prefs.brain.geminiKey.isNotBlank()) "Gemini" else "OpenAI")
+        val own = LocalBrain.ready(activity)
+        out.put("hasKey", own || prefs.brain.geminiKey.isNotBlank() || prefs.brain.openAiKey.isNotBlank())
+        out.put("first", if (own) "Phone AI" else if (prefs.brain.geminiKey.isNotBlank()) "Gemini" else "OpenAI")
         return out.toString()
     }
 
@@ -199,6 +200,12 @@ class VoiceBridge(
             )
         }
     }
+
+    @JavascriptInterface
+    fun brainStatus(): String = LocalBrain.status(activity).toString()
+
+    @JavascriptInterface
+    fun downloadBrain() = activity.runOnUiThread { LocalBrain.download(activity) }
 
     @JavascriptInterface
     fun getBriefing(): String = Prefs(activity).briefing().toString()

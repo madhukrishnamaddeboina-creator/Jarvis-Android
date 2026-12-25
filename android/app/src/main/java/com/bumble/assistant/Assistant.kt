@@ -133,12 +133,20 @@ object Assistant {
         // On the lock screen anyone may be speaking: give the AI no past conversation or saved details.
         val isLocked = locked(context)
         val past = if (isLocked) emptyList() else history.toList()
-        // "Instagram" or "open Instagram" needs no AI, so it also works when the network does not.
-        val direct = Actions.appCommand(context, input)
-        val result = if (direct != null) BrainReply("Phone", "", direct, emptyList())
-        else brain.ask(prefs.brain, persona(prefs, isLocked), past, input, Actions.tools)
+        val now = Date()
+        LocalCommands.answer(input, SimpleDateFormat("h:mm a", Locale.US).format(now),
+            SimpleDateFormat("EEEE, d MMMM", Locale.US).format(now))?.let { return reply(it, "Phone") }
+        // Order: instant phone commands, then the model inside the phone. Online AI is only used
+        // when the phone model has not been downloaded.
+        val direct = LocalCommands.parse(input) ?: Actions.appCommand(context, input)
+        val result = when {
+            direct != null -> BrainReply("Phone", "", direct, emptyList())
+            LocalBrain.ready(context) -> LocalBrain.ask(context, persona(prefs, isLocked), past, input, Actions.tools)
+            else -> brain.ask(prefs.brain, persona(prefs, isLocked), past, input, Actions.tools)
+        }
         if (result.provider.isEmpty()) {
-            return reply("Couldn't reach the AI brain.\n" + result.errors.joinToString("\n"), error = true)
+            val hint = if (LocalBrain.ready(context)) "" else "\nDownload my own brain in Settings to think without the internet."
+            return reply("I couldn't think that through.\n" + result.errors.joinToString("\n") + hint, error = true)
         }
 
         val call = result.tool

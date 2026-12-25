@@ -30,7 +30,27 @@
     panel.appendChild(wrap);
     inputs[key] = input;
   };
-  field('geminiKey', 'Gemini API key (primary)', 'password', 'Paste your new key');
+  const own = make('div', 'field field-full');
+  own.appendChild(make('span', '', "BUMBLE'S OWN BRAIN (runs inside this phone, no internet or key)"));
+  const ownState = make('small', '', '');
+  const ownButton = make('button', 'chip', 'Download (2.6 GB, on Wi-Fi)');
+  ownButton.type = 'button';
+  own.appendChild(ownState);
+  own.appendChild(ownButton);
+  panel.appendChild(own);
+  function showBrain() {
+    const s = JSON.parse(native.brainStatus());
+    ownButton.style.display = s.state === 'none' ? '' : 'none';
+    ownState.textContent = {
+      ready: 'Ready. Chats stay on your phone.',
+      downloading: `Downloading: ${s.percent || 0}%. You can close Bumble.`,
+      waiting: `Paused at ${s.percent || 0}%, waiting for Wi-Fi.`,
+      none: s.ram < 6 ? `Not downloaded. This phone has ${s.ram} GB RAM, so it may be slow or not fit.` : 'Not downloaded. Needs about 3 GB of free space.'
+    }[s.state];
+  }
+  ownButton.onclick = () => { native.downloadBrain(); setTimeout(showBrain, 800); };
+  setInterval(() => { if ($('settingsModal').classList.contains('show')) showBrain(); }, 3000);
+  field('geminiKey', 'Gemini API key (only used until the own brain is downloaded)', 'password', 'Optional');
   field('openAiKey', 'OpenAI API key (fallback)', 'password', 'Paste your new key');
   field('geminiModel', 'Gemini model (blank = gemini-3.8-flash)', 'text');
   field('openAiModel', 'OpenAI model (blank = gpt-6-luna)', 'text');
@@ -110,6 +130,7 @@
       else input.value = saved[key] || '';
     });
     showPermissions();
+    showBrain();
   }
   $('settingsBtn').addEventListener('click', load);
   $('saveSettings').addEventListener('click', () => {
