@@ -7,7 +7,9 @@ import android.media.AudioManager
 import android.os.Build
 import android.util.Log
 import org.json.JSONObject
+import java.io.IOException
 import java.net.HttpURLConnection
+import java.net.SocketTimeoutException
 import java.net.URL
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -28,7 +30,21 @@ object Assistant {
     private val yes = Regex("^(yes|yeah|yep|sure|ok|okay|send|send it|do it|confirm|go ahead|please do|call|haan)[.! ]*$")
     private val no = Regex("^(no|nope|cancel|stop|don'?t|do not|never ?mind|abort)[.! ]*$")
 
+    /** Mobile networks often drop a connection, so try up to three times. A slow reply is not retried. */
     private fun post(url: String, headers: Map<String, String>, body: String): HttpResult {
+        var tries = 0
+        while (true) {
+            try {
+                return postOnce(url, headers, body)
+            } catch (e: IOException) {
+                if (e is SocketTimeoutException || ++tries >= 3) throw e
+                Log.w(TAG, "network error, trying again: ${e.message}")
+                Thread.sleep(700L * tries)
+            }
+        }
+    }
+
+    private fun postOnce(url: String, headers: Map<String, String>, body: String): HttpResult {
         val connection = URL(url).openConnection() as HttpURLConnection
         try {
             connection.requestMethod = "POST"
@@ -117,7 +133,10 @@ object Assistant {
         // On the lock screen anyone may be speaking: give the AI no past conversation or saved details.
         val isLocked = locked(context)
         val past = if (isLocked) emptyList() else history.toList()
-        val result = brain.ask(prefs.brain, persona(prefs, isLocked), past, input, Actions.tools)
+        // "Instagram" or "open Instagram" needs no AI, so it also works when the network does not.
+        val direct = Actions.appCommand(context, input)
+        val result = if (direct != null) BrainReply("Phone", "", direct, emptyList())
+        else brain.ask(prefs.brain, persona(prefs, isLocked), past, input, Actions.tools)
         if (result.provider.isEmpty()) {
             return reply("Couldn't reach the AI brain.\n" + result.errors.joinToString("\n"), error = true)
         }

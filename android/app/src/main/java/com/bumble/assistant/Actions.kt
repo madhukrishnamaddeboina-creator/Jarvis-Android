@@ -1,5 +1,6 @@
 package com.bumble.assistant
 
+import org.json.JSONObject
 import android.Manifest
 import android.annotation.SuppressLint
 import android.app.NotificationManager
@@ -328,6 +329,15 @@ object Actions {
         if (on) "Flashlight on." else "Flashlight off."
     } catch (_: Exception) {
         "I couldn't control the flashlight."
+    }
+
+    /** An open_app call when the words are just an installed app's name, else null. */
+    fun appCommand(context: Context, input: String): ToolCall? {
+        val name = input.trim().trimEnd('.', '!').lowercase().removePrefix("open ").removePrefix("launch ").trim()
+        val pm = context.packageManager
+        val launcher = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+        val installed = pm.queryIntentActivities(launcher, 0).any { it.loadLabel(pm).toString().lowercase() == name }
+        return if (installed) ToolCall("open_app", JSONObject().put("name", name)) else null
     }
 
     private fun openApp(context: Context, name: String): String {
