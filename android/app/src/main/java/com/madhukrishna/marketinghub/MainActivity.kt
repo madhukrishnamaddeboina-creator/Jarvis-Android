@@ -37,6 +37,8 @@ class MainActivity : AppCompatActivity() {
         webView.settings.javaScriptEnabled = true
         webView.settings.domStorageEnabled = true
         webView.settings.allowFileAccess = false
+        // The video ad maker records its own music, which may start after a save finishes.
+        webView.settings.mediaPlaybackRequiresUserGesture = false
 
         // Serve the bundled site from an https origin. Unknown paths return index.html
         // so routes such as /admin work.
@@ -68,7 +70,8 @@ class MainActivity : AppCompatActivity() {
             ): Boolean {
                 fileCallback?.onReceiveValue(null)
                 fileCallback = callback
-                picker.launch(if (params.acceptTypes.any { it.startsWith("video") }) "video/*" else "image/*")
+                val wanted = listOf("video", "audio").firstOrNull { kind -> params.acceptTypes.any { it.startsWith(kind) } }
+                picker.launch("${wanted ?: "image"}/*")
                 return true
             }
         }

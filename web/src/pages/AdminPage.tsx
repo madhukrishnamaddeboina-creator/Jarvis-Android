@@ -3,6 +3,7 @@ import { Helmet } from 'react-helmet-async';
 import { supabase } from '../lib/supabase';
 import { useAuth } from '../lib/auth';
 import { SUPABASE_URL } from '../lib/config';
+import { makeVideoAd } from '../lib/videoAd';
 import type { ChannelConfig, DailyDigest, Item, MarketingLog } from '../lib/types';
 import {
   CHANNELS,
@@ -116,6 +117,9 @@ export function AdminPage() {
   const [savingItem, setSavingItem] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [running, setRunning] = useState(false);
+  const [autoAd, setAutoAd] = useState(true);
+  const [song, setSong] = useState<File | null>(null);
+  const [making, setMaking] = useState(false);
 
   const isAuthedAdmin = Boolean(session && user && isAdmin);
 
@@ -244,6 +248,16 @@ export function AdminPage() {
     setSavingItem(true);
     setNotice(null);
 
+    let videoUrl = form.video_url;
+    let adProblem = '';
+    if (autoAd && !videoUrl && form.cover_url.trim()) {
+      try {
+        videoUrl = await buildVideoAd();
+      } catch (err) {
+        adProblem = err instanceof Error ? err.message : String(err);
+      }
+    }
+
     const basePayload = {
       type: form.type,
       title: form.title.trim(),
@@ -251,9 +265,9 @@ export function AdminPage() {
       description: form.description.trim(),
       price: normalizePrice(form.price),
       currency: form.currency,
-      external_url: form.external_url.trim() || form.video_url || form.cover_url.trim(),
+      external_url: form.external_url.trim() || videoUrl || form.cover_url.trim(),
       cover_url: form.cover_url.trim() || null,
-      video_url: form.video_url || null,
+      video_url: videoUrl || null,
       tags: parseTags(form.tags),
       status: form.status,
     };
@@ -286,7 +300,8 @@ export function AdminPage() {
     const errMsg = await upsertWithSlugRetry();
     if (errMsg) setNotice({ tone: 'err', text: errMsg });
     else {
-      setNotice({ tone: 'ok', text: form.id ? 'Item updated.' : 'Item created.' });
+      const saved = form.id ? 'Item updated.' : 'Item created.';
+      setNotice(adProblem ? { tone: 'err', text: `${saved} The video ad was not made: ${adProblem}` } : { tone: 'ok', text: saved });
       resetForm();
       await loadAll();
     }
@@ -383,6 +398,40 @@ export function AdminPage() {
       setNotice({ tone: 'ok', text: 'Video uploaded. Save the item to keep it.' });
     }
     setUploading(false);
+  }
+
+  // Turns the cover picture into a video ad and stores it. Returns its address.
+  async function buildVideoAd(): Promise<string> {
+    if (!user) throw new Error('Sign in first.');
+    if (!form.title.trim() || !form.cover_url.trim()) throw new Error('Add a title and a cover picture first.');
+    setMaking(true);
+    try {
+      const blob = await makeVideoAd({
+        title: form.title.trim(),
+        typeLabel: TYPE_LABELS[form.type],
+        description: form.description,
+        price: form.price.trim(),
+        currency: form.currency,
+        coverUrl: form.cover_url.trim(),
+      }, song);
+      const path = `${user.id}/${crypto.randomUUID()}.mp4`;
+      const { error } = await supabase.storage.from('videos').upload(path, blob, { contentType: 'video/mp4' });
+      if (error) throw new Error(error.message);
+      return supabase.storage.from('videos').getPublicUrl(path).data.publicUrl;
+    } finally {
+      setMaking(false);
+    }
+  }
+
+  async function makeAdNow() {
+    setNotice(null);
+    try {
+      const url = await buildVideoAd();
+      setForm((f) => ({ ...f, video_url: url }));
+      setNotice({ tone: 'ok', text: 'Video ad made. Watch it in the form, then save the item.' });
+    } catch (err) {
+      setNotice({ tone: 'err', text: err instanceof Error ? err.message : String(err) });
+    }
   }
 
   async function saveChannelConfig(channel: string, enabled: boolean, dailyLimit: number, configJson: Record<string, unknown>) {
@@ -609,6 +658,7 @@ export function AdminPage() {
                     e.currentTarget.value = '';
                   }}
                 />
+                {form.video_url && <video className="mt-2 max-h-72 rounded-lg" src={form.video_url} controls playsInline />}
                 {form.video_url && (
                   <div className="mt-2 flex items-center gap-2 text-xs text-emerald-300">
                     Video attached
@@ -616,11 +666,26 @@ export function AdminPage() {
                   </div>
                 )}
               </Field>
+              <div className="rounded-xl border border-sky-800 p-3 space-y-2 text-sm">
+                <div className="font-medium">Video ad with music</div>
+                <label className="flex items-center gap-2 text-slate-300">
+                  <input type="checkbox" checked={autoAd} onChange={(e) => setAutoAd(e.target.checked)} />
+                  Make it from the picture when I save
+                </label>
+                <label className="block text-xs text-slate-400">
+                  Your own song (optional; only music you have the right to use)
+                  <input className="mt-1 block w-full text-sm" type="file" accept="audio/*" onChange={(e) => setSong(e.target.files?.[0] || null)} />
+                </label>
+                <button type="button" className={btnGhost} disabled={making || savingItem || uploading} onClick={() => void makeAdNow()}>
+                  {form.video_url ? 'Make a new one' : 'Preview the ad now'}
+                </button>
+                {making && <div className="text-amber-300">Making your video (about 20 seconds). Keep the app open.</div>}
+              </div>
               <Field label="Tags (comma separated)">
                 <input className={inputCls} value={form.tags} onChange={(e) => setForm({ ...form, tags: e.target.value })} placeholder="fiction, thriller" />
               </Field>
               <div className="flex gap-2">
-                <button className={btnPrimary} disabled={savingItem || uploading}>{savingItem ? 'Saving...' : form.id ? 'Update item' : 'Create item'}</button>
+                <button className={btnPrimary} disabled={savingItem || uploading || making}>{savingItem ? 'Saving...' : form.id ? 'Update item' : 'Create item'}</button>
                 <button type="button" className={btnGhost} onClick={resetForm}>Clear</button>
               </div>
             </form>
