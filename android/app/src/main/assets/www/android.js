@@ -72,6 +72,7 @@
     inputs[key] = input;
   };
   toggle('wakeWord', '"Hey Jarvis" wake word');
+  toggle('companion', 'Speak up on its own: morning briefing, low battery, late night (needs Hey Jarvis on)');
   toggle('awayMode', 'JARVIS Away Mode');
   toggle('screenControl', 'Voice screen control: "bumble next / previous / like / pause / back / home"');
   toggle('handsFree', 'Hands-free on locked phone with Bluetooth audio (anyone near the phone could use it)');

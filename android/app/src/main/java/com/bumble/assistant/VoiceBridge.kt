@@ -33,7 +33,7 @@ class VoiceBridge(
         "userName", "tone", "persona", "aliases", "geminiKey", "openAiKey",
         "geminiModel", "openAiModel", "openAiUrl", "awayMessage", "style"
     )
-    private val flagSettings = listOf("awayMode", "wakeWord", "screenControl", "handsFree")
+    private val flagSettings = listOf("awayMode", "wakeWord", "screenControl", "handsFree", "companion")
 
     private var recognizer: SpeechRecognizer? = null
     private var ttsReady = false

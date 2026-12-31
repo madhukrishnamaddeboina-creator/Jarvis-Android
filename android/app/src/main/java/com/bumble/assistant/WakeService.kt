@@ -37,6 +37,7 @@ class WakeService : Service(), RecognitionListener {
     private var recognizer: Recognizer? = null
     private var speech: SpeechService? = null
     private val main = Handler(Looper.getMainLooper())
+    private var companion: Proactive? = null
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -59,6 +60,7 @@ class WakeService : Service(), RecognitionListener {
             return START_NOT_STICKY
         }
         instance = this
+        if (companion == null) companion = Proactive(this).also { it.start() }
         // Started again after a settings change: listen with the new phrase list.
         if (model != null) {
             suspendListening()
@@ -187,6 +189,8 @@ class WakeService : Service(), RecognitionListener {
 
     override fun onDestroy() {
         instance = null
+        companion?.stop()
+        companion = null
         main.removeCallbacksAndMessages(null)
         suspendListening()
         model?.close()

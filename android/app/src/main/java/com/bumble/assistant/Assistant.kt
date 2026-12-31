@@ -79,6 +79,19 @@ object Assistant {
         needsUnlock && locked(context) && !(allowedHandsFree && handsFree(context))
 
     /** Answers with JSON: {text, provider, confirm, unlock, error}. */
+    /** One unprompted remark from the on-phone brain, or "" without it. Never uses online AI. */
+    fun muse(context: Context, done: (String) -> Unit) {
+        worker.execute {
+            val prefs = Prefs(context)
+            val facts = prefs.facts()
+            if (facts.isEmpty() || !LocalBrain.ready(context)) return@execute done("")
+            val system = "You are JARVIS, a calm, witty British butler. Reply with one short spoken sentence, no markdown."
+            val ask = "Things ${prefs.userName} asked you to remember: ${facts.joinToString("; ")}. " +
+                "Offer one helpful reminder or suggestion for today."
+            done(LocalBrain.ask(context, system, emptyList(), ask, emptyList()).text)
+        }
+    }
+
     fun ask(context: Context, input: String, done: (String) -> Unit) {
         worker.execute {
             val result = try {
