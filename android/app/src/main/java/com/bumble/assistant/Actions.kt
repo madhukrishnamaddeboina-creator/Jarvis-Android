@@ -76,7 +76,11 @@ object Actions {
         Tool("open_camera", "Open the camera."),
         Tool("reply_message", "Reply to someone who recently messaged the user (WhatsApp, Instagram, Telegram, Messenger, SMS).",
             listOf(Param("name", "string", "Sender or chat name"), message)),
-        Tool("open_reels", "Open Instagram Reels to watch.")
+        Tool("open_reels", "Open Instagram Reels to watch."),
+        Tool("status_report", "Give a status report: time, battery and what was missed."),
+        Tool("remember_fact", "Remember something about the user for the long term.", listOf(Param("fact", "string", "The fact"))),
+        Tool("recall_memory", "Say what you have been asked to remember."),
+        Tool("forget_memory", "Forget remembered facts.", listOf(Param("about", "string", "Words in the fact, or 'everything'")))
     )
 
     private fun has(context: Context, permission: String) =
@@ -111,7 +115,7 @@ object Actions {
                 val intent = Intent(AlarmClock.ACTION_SET_ALARM)
                     .putExtra(AlarmClock.EXTRA_HOUR, hour)
                     .putExtra(AlarmClock.EXTRA_MINUTES, minute)
-                    .putExtra(AlarmClock.EXTRA_MESSAGE, args.optString("label", "Bumble"))
+                    .putExtra(AlarmClock.EXTRA_MESSAGE, args.optString("label", "JARVIS"))
                     .putExtra(AlarmClock.EXTRA_SKIP_UI, true)
                 if (start(context, intent)) String.format(Locale.US, "Alarm set for %02d:%02d.", hour, minute)
                 else "I couldn't find a clock app."
@@ -135,7 +139,7 @@ object Actions {
                 val on = args.optBoolean("on")
                 if (!manager.isNotificationPolicyAccessGranted) {
                     start(context, Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS))
-                    "Allow Bumble to control Do Not Disturb on this screen, then ask again."
+                    "Allow JARVIS to control Do Not Disturb on this screen, then ask again."
                 } else {
                     manager.setInterruptionFilter(
                         if (on) NotificationManager.INTERRUPTION_FILTER_PRIORITY
@@ -156,7 +160,7 @@ object Actions {
             })
             "read_notifications" -> Action(needsUnlock = true, private = true, now = {
                 if (!NotifyListener.enabled(app)) {
-                    "Turn on notification access for Bumble in Settings first."
+                    "Turn on notification access for JARVIS in Settings first."
                 } else {
                     NotifyListener.summary()
                 }
@@ -205,6 +209,39 @@ object Actions {
                 if (start(context, Intent(Intent.ACTION_VIEW, uri))) "Showing $place on the map." else "I couldn't find a map app."
             })
             "reply_message" -> replyAction(app, args.optString("name"), args.optString("message"))
+            "status_report" -> Action(needsUnlock = true, private = true, now = {
+                val level = app.getSystemService(BatteryManager::class.java)
+                    .getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY)
+                val now = java.util.Date()
+                val hour = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY)
+                val greeting = if (hour < 12) "Good morning" else if (hour < 17) "Good afternoon" else "Good evening"
+                "$greeting, ${prefs.userName}. It's ${java.text.SimpleDateFormat("h:mm a, EEEE d MMMM", Locale.US).format(now)}. " +
+                    "Power is at $level percent${if (level < 20) ", I suggest a charger" else ""}. " + Calls.summary(app)
+            })
+            "remember_fact" -> {
+                val fact = args.optString("fact").replace("\n", " ").trim().take(200)
+                if (fact.isEmpty()) say("What should I remember?")
+                else Action(needsUnlock = true, now = {
+                    prefs.saveFacts(prefs.facts() - fact + fact)
+                    "Noted. I'll remember that $fact."
+                })
+            }
+            "recall_memory" -> Action(needsUnlock = true, private = true, now = {
+                val facts = prefs.facts()
+                if (facts.isEmpty()) "You haven't asked me to remember anything yet."
+                else "Here is what I remember. " + facts.joinToString(". ")
+            })
+            "forget_memory" -> {
+                val about = args.optString("about").trim()
+                val gone = if (about.equals("everything", true)) prefs.facts()
+                else prefs.facts().filter { about.isNotEmpty() && it.contains(about, true) }
+                if (gone.isEmpty()) say("I have nothing remembered about that.")
+                else Action(needsUnlock = true, confirmation = Confirmation(
+                    if (gone.size == 1) "Forget that ${gone[0]}?" else "Forget ${gone.size} things?") {
+                    prefs.saveFacts(prefs.facts() - gone.toSet())
+                    "Forgotten."
+                })
+            }
             "open_reels" -> Action(needsUnlock = true, now = {
                 val intent = Intent(Intent.ACTION_VIEW, Uri.parse("https://www.instagram.com/reels/"))
                     .setPackage("com.instagram.android")
@@ -243,7 +280,7 @@ object Actions {
         if (asked.isEmpty()) return say("Who do you mean?")
         if (Regex("^\\+?[0-9 ()-]{5,}$").matches(asked)) return then(asked, asked)
         if (!has(context, Manifest.permission.READ_CONTACTS)) {
-            return say("I need the Contacts permission. Turn it on in Bumble's settings.")
+            return say("I need the Contacts permission. Turn it on in JARVIS's settings.")
         }
         val name = Prefs(context).aliases()[asked.lowercase()] ?: asked
         val matches = find(context, name)
@@ -275,7 +312,7 @@ object Actions {
 
     private fun replyAction(context: Context, who: String, text: String): Action {
         if (text.isBlank()) return say("What should the reply say?")
-        if (!NotifyListener.enabled(context)) return say("Turn on notification access for Bumble first.")
+        if (!NotifyListener.enabled(context)) return say("Turn on notification access for JARVIS first.")
         val found = NotifyListener.find(who)
         val names = found.map { it.who }.distinct()
         return when {
@@ -300,7 +337,7 @@ object Actions {
             if (automatic) SendService.arm(pkg, text)
             if (start(context, Intent(Intent.ACTION_VIEW, url).setPackage(pkg))) {
                 return if (automatic) "Opening WhatsApp to send it to $name."
-                else "I've opened the chat with $name. Press send, or enable Bumble's accessibility service."
+                else "I've opened the chat with $name. Press send, or enable JARVIS's accessibility service."
             }
         }
         SendService.disarm()

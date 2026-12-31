@@ -10,7 +10,7 @@
   const NOTES_KEY = 'bumble_notes_v1';
   const DEFAULTS = {
     userName: 'Sir',
-    assistantName: 'Bumble',
+    assistantName: 'JARVIS',
     wakeWord: 'hey bumble',
     provider: 'local', // local | openai | gemini | opencode
     apiKey: '',
@@ -529,7 +529,7 @@
         audioBar.style.width = Math.min(100, 30 + interim.length * 2) + '%';
       }
       if (finalText) {
-        inputHint.textContent = 'Tip: say "Hey Bumble" or press the mic.';
+        inputHint.textContent = 'Tip: say "Hey Jarvis" or press the mic.';
         handleVoiceInput(finalText.trim());
       }
     };
@@ -567,7 +567,7 @@
       } else {
         voiceStatus.textContent = 'READY';
         voiceStatus.style.color = '#cfeef7';
-        inputHint.textContent = 'Tip: say "Hey Bumble" or press the mic.';
+        inputHint.textContent = 'Tip: say "Hey Jarvis" or press the mic.';
       }
     };
 
@@ -583,7 +583,7 @@
 
   function startListening(continuous = false) {
     if (!recognition) {
-      addMessage('assistant', `Voice recognition is not supported on this browser, ${config.userName}. You can still type commands, or open Bumble in Chrome on Android for voice support.`);
+      addMessage('assistant', `Voice recognition is not supported on this browser, ${config.userName}. You can still type commands, or open JARVIS in Chrome on Android for voice support.`);
       return;
     }
     shouldListen = continuous || config.continuous;
@@ -868,7 +868,7 @@
 
     // Help
     if (n === 'help' || n.includes('what can you do')) {
-      return `I can help with:\n• Voice commands ("Hey Bumble...")\n• Time, date, battery, system status\n• Open sites (YouTube, Google, Gmail, GitHub, etc.)\n• Web search ("search for...")\n• Notes ("take a note...") and reminders ("remind me to... in 10 minutes")\n• AI answers when you connect ChatGPT/Gemini/OpenCode in Settings\n\nFor best results, set your API key in Settings and use Chrome on Android.`;
+      return `I can help with:\n• Voice commands ("Hey Jarvis...")\n• Time, date, battery, system status\n• Open sites (YouTube, Google, Gmail, GitHub, etc.)\n• Web search ("search for...")\n• Notes ("take a note...") and reminders ("remind me to... in 10 minutes")\n• AI answers when you connect ChatGPT/Gemini/OpenCode in Settings\n\nFor best results, set your API key in Settings and use Chrome on Android.`;
     }
 
     return null; // not handled locally
@@ -972,8 +972,8 @@
 
     // With an AI key, only explicit offline commands are handled here, so that a sentence
     // such as "tell mom I'll be late today" reaches the brain.
-    const offline = /^(take a note|note |remember that|show (my )?notes|my notes|clear notes|remind me|clear chat|stop listening|go to sleep)/i;
-    const useLocal = !native || (!awaitingConfirm && (offline.test(raw) || !nativeSettings().hasKey));
+    const offline = /^(take a note|note |show (my )?notes|my notes|clear notes|remind me .* at \d|clear chat|stop listening|go to sleep)/i;
+    const useLocal = !native || (!awaitingConfirm && offline.test(raw));
     const local = useLocal ? await handleLocalCommand(raw) : null;
     if (local) {
       addMessage('assistant', local);
@@ -1046,7 +1046,7 @@
 
   saveSettings.addEventListener('click', () => {
     config.userName = $('setUserName').value.trim() || 'Sir';
-    config.assistantName = $('setAssistantName').value.trim() || 'Bumble';
+    config.assistantName = $('setAssistantName').value.trim() || 'JARVIS';
     config.wakeWord = ($('setWakeWord').value.trim() || 'hey bumble').toLowerCase();
     config.provider = $('setProvider').value;
     config.apiKey = $('setApiKey').value.trim();
@@ -1071,7 +1071,7 @@
   });
 
   resetSettings.addEventListener('click', () => {
-    if (!confirm('Reset all Bumble settings to defaults?')) return;
+    if (!confirm('Reset all JARVIS settings to defaults?')) return;
     config = { ...DEFAULTS };
     saveConfig(config);
     setBrainStatus();
@@ -1127,9 +1127,10 @@
     setBrainStatus();
     applyIdentity();
 
+    if (native) config.assistantName = 'JARVIS';
     if (native) config.continuous = false; // the Android wake word service replaces this mode
     window.BumbleApp = { refresh: () => { if (native) config.userName = nativeSettings().userName || config.userName; setBrainStatus(); applyIdentity(); } };
-    const welcome = native ? `Good ${getGreetingTime()}, ${config.userName}. Bumble online.` : `Good ${getGreetingTime()}, ${config.userName}. I am ${config.assistantName}, your personal assistant. Systems are online. ${config.provider === 'local' ? 'I am running in local mode. Connect ChatGPT, Gemini, or an OpenCode-compatible brain in Settings for full intelligence.' : `My ${config.provider} brain is connected.`} How may I help you?`;
+    const welcome = native ? `Good ${getGreetingTime()}, ${config.userName}. JARVIS online.` : `Good ${getGreetingTime()}, ${config.userName}. I am ${config.assistantName}, your personal assistant. Systems are online. ${config.provider === 'local' ? 'I am running in local mode. Connect ChatGPT, Gemini, or an OpenCode-compatible brain in Settings for full intelligence.' : `My ${config.provider} brain is connected.`} How may I help you?`;
     addMessage('assistant', welcome);
     // Don't auto-speak on load (mobile browsers block it); speak after first interaction
     let firstInteraction = true;

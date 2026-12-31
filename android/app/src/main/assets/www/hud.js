@@ -26,7 +26,7 @@
       $('heard').textContent = result[0].transcript;
       if (result.isFinal) ask(result[0].transcript);
     };
-    rec.onerror = (event) => { if (event.error === 'not-allowed') $('reply').textContent = 'Open Bumble and allow the microphone.'; };
+    rec.onerror = (event) => { if (event.error === 'not-allowed') $('reply').textContent = 'Open JARVIS and allow the microphone.'; };
     rec.onend = () => {
       recognition = null;
       visual.listening = false;
@@ -69,6 +69,6 @@
   $('close').onclick = () => native.close();
   $('yes').onclick = () => ask('yes');
   $('no').onclick = () => ask('no');
-  // Saying "Hey Bumble" again while the HUD is open is handled by the Talk button.
+  // Saying "Hey Jarvis" again while the HUD is open is handled by the Talk button.
   setTimeout(listen, 300);
 })();

@@ -30,6 +30,11 @@ class Prefs(context: Context) {
         if (at < 1) null else line.substring(0, at).trim().lowercase() to line.substring(at + 1).trim()
     }.toMap()
 
+    /** JARVIS's long-term memory: short facts, kept only on this phone. */
+    fun facts(): List<String> = text("memory").lines().filter { it.isNotBlank() }
+
+    fun saveFacts(all: List<String>) = put("memory", all.takeLast(60).joinToString("\n"))
+
     fun addAlias(alias: String, name: String) {
         val all = aliases().toMutableMap()
         all[alias.trim().lowercase()] = name.trim()

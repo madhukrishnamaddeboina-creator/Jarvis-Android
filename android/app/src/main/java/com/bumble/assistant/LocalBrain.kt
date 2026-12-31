@@ -54,13 +54,13 @@ object LocalBrain {
         }
     }
 
-    /** Android's own downloader: resumes by itself and keeps going when Bumble is closed. */
+    /** Android's own downloader: resumes by itself and keeps going when JARVIS is closed. */
     fun download(context: Context) {
         val state = status(context).getString("state")
         if (state != "none") return
         file(context).delete()
         val request = DownloadManager.Request(Uri.parse(URL))
-            .setTitle("Bumble's brain")
+            .setTitle("JARVIS's brain")
             .setDestinationInExternalFilesDir(context, null, FILE)
             .setAllowedOverMetered(false)
             .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
@@ -95,7 +95,7 @@ object LocalBrain {
                     override fun execute(paramsJsonString: String) = "{}"
                 })
             },
-            // Bumble runs actions itself, so confirmations and lock screen rules always apply.
+            // JARVIS runs actions itself, so confirmations and lock screen rules always apply.
             automaticToolCalling = false
         )
         load(context.applicationContext).createConversation(config).use { conversation ->

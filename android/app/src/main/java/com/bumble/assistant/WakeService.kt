@@ -31,7 +31,7 @@ import org.vosk.android.RecognitionListener
 import org.vosk.android.SpeechService
 import org.vosk.android.StorageService
 
-/** Listens on the device for "Hey Bumble". No audio leaves the phone while waiting. */
+/** Listens on the device for "Hey Jarvis". No audio leaves the phone while waiting. */
 class WakeService : Service(), RecognitionListener {
     private var model: Model? = null
     private var recognizer: Recognizer? = null
@@ -82,8 +82,8 @@ class WakeService : Service(), RecognitionListener {
             != PackageManager.PERMISSION_GRANTED
         ) return
         try {
-            val phrases = mutableListOf("hey bumble")
-            if (Prefs(this).flag("screenControl")) phrases += CONTROLS.map { "bumble $it" }
+            val phrases = mutableListOf("hey jarvis", "hey bumble")
+            if (Prefs(this).flag("screenControl")) phrases += CONTROLS.flatMap { listOf("jarvis $it", "bumble $it") }
             phrases += "[unk]"
             val rec = Recognizer(loaded, 16000f, JSONArray(phrases).toString())
             recognizer = rec
@@ -109,14 +109,14 @@ class WakeService : Service(), RecognitionListener {
         if (speech == null) return
         // Screen commands act only on a finished phrase, so one sentence means one swipe.
         if (key == "text" && Prefs(this).flag("screenControl")) {
-            val command = CONTROLS.firstOrNull { heard.trim() == "bumble $it" }
+            val command = CONTROLS.firstOrNull { heard.trim() == "jarvis $it" || heard.trim() == "bumble $it" }
             if (command != null) {
                 // Never touch the lock screen.
                 if (!getSystemService(KeyguardManager::class.java).isKeyguardLocked) SendService.control(command)
                 return
             }
         }
-        if (!heard.contains("hey bumble")) return
+        if (!heard.contains("hey jarvis") && !heard.contains("hey bumble")) return
         suspendListening()
         wake()
         // If the HUD could not be shown, start listening again shortly.
@@ -143,7 +143,7 @@ class WakeService : Service(), RecognitionListener {
         )
         val alert = NotificationCompat.Builder(this, "wake_alert")
             .setSmallIcon(R.drawable.ic_launcher_foreground)
-            .setContentTitle("Bumble is listening")
+            .setContentTitle("JARVIS is listening")
             .setContentText("Tap to talk")
             .setPriority(NotificationCompat.PRIORITY_MAX)
             .setCategory(NotificationCompat.CATEGORY_CALL)
@@ -168,7 +168,7 @@ class WakeService : Service(), RecognitionListener {
         )
         return NotificationCompat.Builder(this, "wake")
             .setSmallIcon(R.drawable.ic_launcher_foreground)
-            .setContentTitle("Bumble is waiting for \"Hey Bumble\"")
+            .setContentTitle("JARVIS is waiting for \"Hey Jarvis\"")
             .setContentIntent(open)
             .setOngoing(true)
             .addAction(0, "Stop", stop)

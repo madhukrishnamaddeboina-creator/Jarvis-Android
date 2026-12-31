@@ -43,7 +43,7 @@
     ownButton.style.display = s.state === 'none' ? '' : 'none';
     ownState.textContent = {
       ready: 'Ready. Chats stay on your phone.',
-      downloading: `Downloading: ${s.percent || 0}%. You can close Bumble.`,
+      downloading: `Downloading: ${s.percent || 0}%. You can close JARVIS.`,
       waiting: `Paused at ${s.percent || 0}%, waiting for Wi-Fi.`,
       none: s.ram < 6 ? `Not downloaded. This phone has ${s.ram} GB RAM, so it may be slow or not fit.` : 'Not downloaded. Needs about 3 GB of free space.'
     }[s.state];
@@ -56,10 +56,10 @@
   field('openAiModel', 'OpenAI model (blank = gpt-6-luna)', 'text');
   field('openAiUrl', 'OpenAI-compatible endpoint (optional, https)', 'text');
   field('tone', 'Preferred tone', 'text', 'warm and lightly witty');
-  field('persona', 'Extra instructions for Bumble', 'area');
+  field('persona', 'Extra instructions for JARVIS', 'area');
   field('style', 'How I text (paste a few of your own messages)', 'area', 'haan bro coming in 10 min');
   field('aliases', 'Contact aliases, one per line', 'area', 'mom = Lakshmi');
-  field('awayMessage', 'Away Mode reply (blank = default)', 'area', "I'm currently away, this is Bumble...");
+  field('awayMessage', 'Away Mode reply (blank = default)', 'area', "I'm currently away, this is JARVIS...");
 
   const flags = make('div', 'toggles field-full');
   const toggle = (key, label) => {
@@ -71,7 +71,7 @@
     flags.appendChild(wrap);
     inputs[key] = input;
   };
-  toggle('wakeWord', '"Hey Bumble" wake word');
+  toggle('wakeWord', '"Hey Jarvis" wake word');
   toggle('awayMode', 'JARVIS Away Mode');
   toggle('screenControl', 'Voice screen control: "bumble next / previous / like / pause / back / home"');
   toggle('handsFree', 'Hands-free on locked phone with Bluetooth audio (anyone near the phone could use it)');
@@ -85,13 +85,13 @@
   const PERMS = [
     ['mic', 'Microphone', 'Voice commands and the wake word'],
     ['notifications', 'Notifications', 'Reminders, missed calls, wake alerts'],
-    ['overlay', 'Display over other apps', 'Show the HUD when you say Hey Bumble'],
+    ['overlay', 'Display over other apps', 'Show the HUD when you say Hey Jarvis'],
     ['fullscreen', 'Full-screen alerts', 'Wake the locked screen'],
     ['battery', 'Unrestricted battery', 'Stops Android closing the wake word'],
     ['contacts', 'Contacts', 'Find people by name'],
     ['phone', 'Phone', 'Calls, answer, decline, detect missed calls'],
     ['sms', 'SMS', 'Text messages and away replies'],
-    ['screening', 'Caller ID and spam app', 'Lets Bumble see who is calling'],
+    ['screening', 'Caller ID and spam app', 'Lets JARVIS see who is calling'],
     ['accessibility', 'Accessibility', 'Sends in WhatsApp, and scrolls by voice'],
     ['listener', 'Notification access', 'Reads notifications aloud'],
     ['dnd', 'Do Not Disturb', 'Turn Do Not Disturb on and off']

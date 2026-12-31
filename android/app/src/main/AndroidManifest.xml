@@ -10,7 +10,7 @@
     <uses-permission android:name="android.permission.VIBRATE" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
-    <!-- "Hey Bumble" and the lock screen HUD -->
+    <!-- "Hey Jarvis" and the lock screen HUD -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
     <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
@@ -88,7 +88,7 @@
         <service
             android:name=".SendService"
             android:exported="true"
-            android:label="Bumble: press Send in WhatsApp"
+            android:label="JARVIS: press Send in WhatsApp"
             android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
             <intent-filter>
                 <action android:name="android.accessibilityservice.AccessibilityService" />
@@ -101,7 +101,7 @@
         <service
             android:name=".NotifyListener"
             android:exported="true"
-            android:label="Bumble notification reader"
+            android:label="JARVIS notification reader"
             android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
             <intent-filter>
                 <action android:name="android.service.notification.NotificationListenerService" />

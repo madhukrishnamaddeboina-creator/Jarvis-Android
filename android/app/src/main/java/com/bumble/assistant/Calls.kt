@@ -65,7 +65,7 @@ object Calls {
         if (digits.length >= 10 && System.currentTimeMillis() - last > 6 * 3_600_000L) {
             val message = store.text(
                 "awayMessage",
-                "I'm currently away, this is Bumble, ${store.userName}'s assistant. I'll pass your message along."
+                "I'm currently away, this is JARVIS, ${store.userName}'s assistant. I'll pass your message along."
             )
             if (Actions.sendSms(context, who, number, message).startsWith("Text sent")) {
                 store.put(lastKey, System.currentTimeMillis().toString())
@@ -99,7 +99,7 @@ object Calls {
     }
 }
 
-/** Active once the user makes Bumble the caller ID and spam app. Never blocks a call. */
+/** Active once the user makes JARVIS the caller ID and spam app. Never blocks a call. */
 class CallScreener : CallScreeningService() {
     private var tts: TextToSpeech? = null
 

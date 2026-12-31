@@ -75,7 +75,14 @@ class VoiceBridge(
     fun speak(id: String, text: String, rate: Float, pitch: Float) {
         activity.runOnUiThread {
             val say = {
-                tts.language = Locale.getDefault()
+                // A British voice; a male one when the phone has it installed.
+                tts.language = Locale.UK
+                runCatching {
+                    tts.voices?.firstOrNull {
+                        !it.isNetworkConnectionRequired &&
+                            (it.name.startsWith("en-gb-x-rjs") || it.name.startsWith("en-gb-x-gbd"))
+                    }?.let { tts.voice = it }
+                }
                 tts.setSpeechRate(rate)
                 tts.setPitch(pitch)
                 tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, id)

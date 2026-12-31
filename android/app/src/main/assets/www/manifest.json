@@ -1,7 +1,7 @@
 {
-  "name": "Bumble - Personal AI Assistant",
-  "short_name": "Bumble",
-  "description": "Bumble (B.U.M.B.L.E) - a Jarvis-style personal AI assistant with voice, HUD, and AI brain connections.",
+  "name": "JARVIS - Personal AI Assistant",
+  "short_name": "JARVIS",
+  "description": "JARVIS - a Jarvis-style personal AI assistant with voice, HUD, and AI brain connections.",
   "start_url": "./index.html",
   "scope": "./",
   "display": "standalone",

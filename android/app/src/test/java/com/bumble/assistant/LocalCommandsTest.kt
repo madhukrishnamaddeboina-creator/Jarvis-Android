@@ -36,6 +36,16 @@ class LocalCommandsTest {
     }
 
     @Test
+    fun understandsJarvisCommands() {
+        assertEquals("status_report", run("Wake up, Jarvis"))
+        assertEquals("remember_fact fact=my car is parked on level 2", run("remember that my car is parked on level 2"))
+        assertEquals("recall_memory", run("what do you remember about me"))
+        assertEquals("forget_memory about=my car", run("forget about my car"))
+        assertNull(run("forget it"))
+        assertEquals("At your service, Sir.", LocalCommands.answer("Hello Jarvis", "", ""))
+    }
+
+    @Test
     fun answersTheTime() {
         assertEquals("It's 6:00 PM.", LocalCommands.answer("What time is it?", "6:00 PM", "Friday"))
         assertNull(LocalCommands.answer("what time does the shop open", "6:00 PM", "Friday"))

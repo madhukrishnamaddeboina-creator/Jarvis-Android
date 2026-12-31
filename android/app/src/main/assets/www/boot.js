@@ -7,7 +7,7 @@
   sessionStorage.setItem('booted', '1');
   window.BumbleVisual.reactor(overlay.querySelector('canvas'));
   const text = document.getElementById('bootText');
-  const steps = ['Initializing systems...', 'Connecting neural core...', 'Bumble online'];
+  const steps = ['Initializing systems...', 'Connecting neural core...', 'JARVIS online'];
   const show = (line) => {
     text.style.opacity = 0;
     setTimeout(() => { text.textContent = line; text.style.opacity = 1; }, 200);

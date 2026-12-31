@@ -25,7 +25,7 @@ class ReminderReceiver : BroadcastReceiver() {
         )
         val notification = NotificationCompat.Builder(context, CHANNEL)
             .setSmallIcon(R.drawable.ic_launcher_foreground)
-            .setContentTitle("Bumble reminder")
+            .setContentTitle("JARVIS reminder")
             .setContentText(intent.getStringExtra("what"))
             .setContentIntent(open)
             .setAutoCancel(true)

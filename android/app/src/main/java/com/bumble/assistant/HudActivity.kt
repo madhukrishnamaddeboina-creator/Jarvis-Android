@@ -6,7 +6,7 @@ import android.os.Build
 import android.os.Bundle
 import android.view.WindowManager
 
-/** Compact HUD that appears over the lock screen after "Hey Bumble". */
+/** Compact HUD that appears over the lock screen after "Hey Jarvis". */
 class HudActivity : BaseActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {

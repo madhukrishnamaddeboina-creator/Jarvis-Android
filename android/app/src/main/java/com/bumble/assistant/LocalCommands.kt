@@ -3,7 +3,7 @@ package com.bumble.assistant
 import org.json.JSONObject
 
 /*
- * Bumble's own instant brain: everyday phone commands understood on the phone, with no AI model and
+ * JARVIS's own instant brain: everyday phone commands understood on the phone, with no AI model and
  * no internet. Plain Kotlin (no Android classes) so it can be unit tested.
  */
 object LocalCommands {
@@ -17,6 +17,10 @@ object LocalCommands {
     private val polite = rx("(?:(?:can|could|will) you )?(?:please )?(.*?)(?: please)?")
 
     private val rules: List<Pair<Regex, (List<String>) -> ToolCall?>> = listOf(
+        rx("(?:status report|system status|wake up|good morning|daddy'?s home)(?:,? jarvis)?") to { _ -> call("status_report") },
+        rx("remember (?!to\\b)(?:that )?(.+)") to { g -> call("remember_fact", "fact" to g[1]) },
+        rx("what do you (?:remember|know)(?: about me)?") to { _ -> call("recall_memory") },
+        rx("forget (?!it$|that$)(?:that |about )?(.+)") to { g -> call("forget_memory", "about" to g[1]) },
         rx("(?:call|phone|dial|ring) (?!me\\b|it\\b|this\\b|that\\b)(.+)") to { g -> call("make_call", "contact" to g[1]) },
         rx("reply (?:to )?(.+?) (?:saying|that|with)[: ]+(.+)") to { g -> call("reply_message", "name" to g[1], "message" to g[2]) },
         rx("(?:send (?:an? )?)?(?:sms|text)(?: message)?(?: to)? (.+?) (?:saying|that)[: ]+(.+)") to
@@ -82,7 +86,10 @@ object LocalCommands {
     }
 
     /** Questions the phone can answer by itself. */
-    fun answer(input: String, time: String, date: String): String? = when (clean(input).lowercase()) {
+    fun answer(input: String, time: String, date: String, name: String = "Sir"): String? = when (clean(input).lowercase()) {
+        "hello", "hi", "hey", "jarvis", "hello jarvis", "hi jarvis" -> "At your service, $name."
+        "are you there", "you there", "are you there jarvis" -> "Right here, $name. What do you need?"
+        "who are you", "what are you", "what's your name" -> "I'm JARVIS, your assistant, running on your own phone."
         "what time is it", "what's the time", "what is the time", "time" -> "It's $time."
         "what's the date", "what is the date", "what day is it", "what's today's date", "date" -> "Today is $date."
         else -> null
