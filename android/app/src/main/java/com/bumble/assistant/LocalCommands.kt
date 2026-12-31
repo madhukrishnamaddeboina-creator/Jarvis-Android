@@ -21,6 +21,8 @@ object LocalCommands {
         rx("remember (?!to\\b)(?:that )?(.+)") to { g -> call("remember_fact", "fact" to g[1]) },
         rx("what do you (?:remember|know)(?: about me)?") to { _ -> call("recall_memory") },
         rx("forget (?!it$|that$)(?:that |about )?(.+)") to { g -> call("forget_memory", "about" to g[1]) },
+        rx("(?:order|buy|shop for) (?!it\\b|that\\b|this\\b)(?:me )?(?:an? |the )?(.+?)(?: (?:on|from) (amazon|flipkart|meesho))?") to
+            { g -> call("shop_search", "item" to g[1], "store" to g[2].lowercase().ifEmpty { "amazon" }) },
         rx("(?:call|phone|dial|ring) (?!me\\b|it\\b|this\\b|that\\b)(.+)") to { g -> call("make_call", "contact" to g[1]) },
         rx("reply (?:to )?(.+?) (?:saying|that|with)[: ]+(.+)") to { g -> call("reply_message", "name" to g[1], "message" to g[2]) },
         rx("(?:send (?:an? )?)?(?:sms|text)(?: message)?(?: to)? (.+?) (?:saying|that)[: ]+(.+)") to
@@ -83,6 +85,21 @@ object LocalCommands {
             return build(match.groupValues)
         }
         return null
+    }
+
+    /* Actions that carry no free text, so splitting a sentence around them cannot change a message. */
+    private val chainable = setOf(
+        "flashlight", "set_timer", "set_alarm", "set_volume", "media_control", "battery_status",
+        "do_not_disturb", "set_away_mode", "status_report", "open_reels", "open_camera"
+    )
+    private val joins = Regex("\\s*,\\s*(?:and |then )?|\\s+(?:and then|and also|and|then)\\s+", RegexOption.IGNORE_CASE)
+
+    /** Several commands in one sentence, only when every part is understood and safe to chain. */
+    fun parseChain(input: String): List<ToolCall>? {
+        val parts = clean(input).split(joins).filter { it.isNotBlank() }
+        if (parts.size !in 2..5) return null
+        val calls = parts.map { parse(it) ?: return null }
+        return calls.takeIf { all -> all.all { it.name in chainable } }
     }
 
     /** Questions the phone can answer by itself. */

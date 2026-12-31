@@ -149,6 +149,15 @@ object Assistant {
         val now = Date()
         LocalCommands.answer(input, SimpleDateFormat("h:mm a", Locale.US).format(now),
             SimpleDateFormat("EEEE, d MMMM", Locale.US).format(now), Prefs(context).userName)?.let { return reply(it, "Phone") }
+        LocalCommands.parseChain(input)?.let { calls ->
+            val actions = calls.map { Actions.prepare(context, it) }
+            if (actions.any { blocked(context, it.needsUnlock, it.handsFree) }) {
+                return reply("Part of that needs your phone unlocked. Unlock it and ask again.", "Phone", unlock = true)
+            }
+            val outcome = actions.joinToString(" ") { it.now() }
+            if (!isLocked) remember(input, if (actions.any { it.private }) "(I read it out to you.)" else outcome)
+            return reply(outcome, "Phone")
+        }
         // Order: instant phone commands, then the model inside the phone. Online AI is only used
         // when the phone model has not been downloaded.
         val direct = LocalCommands.parse(input) ?: Actions.appCommand(context, input)

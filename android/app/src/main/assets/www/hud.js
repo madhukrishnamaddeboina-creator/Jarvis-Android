@@ -10,6 +10,7 @@
   let waiting = false;   // a confirmation is pending
   let closeTimer = 0;
   let requestId = 0;
+  let followUps = 0;   // back-and-forth turns since the last tap or wake
 
   const state = (text) => { $('state').textContent = text; };
   const closeSoon = (ms) => { clearTimeout(closeTimer); closeTimer = setTimeout(() => native.close(), ms); };
@@ -24,7 +25,10 @@
     rec.onresult = (event) => {
       const result = event.results[0];
       $('heard').textContent = result[0].transcript;
-      if (result.isFinal) ask(result[0].transcript);
+      if (!result.isFinal) return;
+      const said = result[0].transcript.trim().toLowerCase().replace(/[.!]/g, '');
+      if (/^(that's all|that is all|stop|bye|goodbye|thank you|thanks|no thanks)( jarvis)?$/.test(said) && !waiting) native.close();
+      else ask(result[0].transcript);
     };
     rec.onerror = (event) => { if (event.error === 'not-allowed') $('reply').textContent = 'Open JARVIS and allow the microphone.'; };
     rec.onend = () => {
@@ -57,7 +61,11 @@
       visual.speaking = false;
       if (answer.unlock) closeSoon(60000);
       else if (waiting) listen();
-      else closeSoon(answer.error ? 15000 : 5000);
+      else if (!answer.error && followUps < 8) {
+        // Keep the conversation going; silence closes the screen by itself.
+        followUps += 1;
+        listen();
+      } else closeSoon(answer.error ? 15000 : 5000);
     };
     speech.onstart = () => { visual.speaking = true; };
     speech.onend = after;
@@ -65,7 +73,7 @@
     speechSynthesis.speak(speech);
   };
 
-  $('talk').onclick = listen;
+  $('talk').onclick = () => { followUps = 0; listen(); };
   $('close').onclick = () => native.close();
   $('yes').onclick = () => ask('yes');
   $('no').onclick = () => ask('no');

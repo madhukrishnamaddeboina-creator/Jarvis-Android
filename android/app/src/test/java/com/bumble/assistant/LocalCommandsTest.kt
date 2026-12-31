@@ -46,6 +46,18 @@ class LocalCommandsTest {
     }
 
     @Test
+    fun chainsOnlySafeCommands() {
+        fun chain(words: String) = LocalCommands.parseChain(words)?.map { it.name }
+        assertEquals(listOf("flashlight", "set_timer"), chain("turn on the torch and set a timer for 5 minutes"))
+        assertEquals(listOf("set_volume", "media_control", "battery_status"), chain("volume 40, play music and then battery"))
+        assertNull(chain("text Ravi saying bread and milk"))
+        assertNull(chain("text Ravi saying hi and turn on the torch"))
+        assertNull(chain("turn on the torch"))
+        assertEquals("shop_search item=brake pads store=flipkart", run("order brake pads from flipkart"))
+        assertNull(run("order that part"))
+    }
+
+    @Test
     fun answersTheTime() {
         assertEquals("It's 6:00 PM.", LocalCommands.answer("What time is it?", "6:00 PM", "Friday"))
         assertNull(LocalCommands.answer("what time does the shop open", "6:00 PM", "Friday"))

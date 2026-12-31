@@ -77,6 +77,9 @@ object Actions {
         Tool("reply_message", "Reply to someone who recently messaged the user (WhatsApp, Instagram, Telegram, Messenger, SMS).",
             listOf(Param("name", "string", "Sender or chat name"), message)),
         Tool("open_reels", "Open Instagram Reels to watch."),
+        Tool("shop_search", "Find a product or part in an online store so the user can buy it. It cannot pay or place orders.",
+            listOf(Param("item", "string", "Exact product to search, including the bike or device model"),
+                Param("store", "string", "amazon, flipkart or meesho", false))),
         Tool("status_report", "Give a status report: time, battery and what was missed."),
         Tool("remember_fact", "Remember something about the user for the long term.", listOf(Param("fact", "string", "The fact"))),
         Tool("recall_memory", "Say what you have been asked to remember."),
@@ -209,6 +212,18 @@ object Actions {
                 if (start(context, Intent(Intent.ACTION_VIEW, uri))) "Showing $place on the map." else "I couldn't find a map app."
             })
             "reply_message" -> replyAction(app, args.optString("name"), args.optString("message"))
+            "shop_search" -> Action(needsUnlock = true, now = {
+                val item = args.optString("item").trim()
+                val base = when (args.optString("store").lowercase()) {
+                    "flipkart" -> "https://www.flipkart.com/search?q="
+                    "meesho" -> "https://www.meesho.com/search?q="
+                    else -> "https://www.amazon.in/s?k="
+                }
+                if (item.isEmpty()) "What should I look for?"
+                else if (start(context, Intent(Intent.ACTION_VIEW, Uri.parse(base + Uri.encode(item))))) {
+                    "Here are the results for $item. Check that it fits, then the buying is yours."
+                } else "I couldn't open a browser."
+            })
             "status_report" -> Action(needsUnlock = true, private = true, now = {
                 val level = app.getSystemService(BatteryManager::class.java)
                     .getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY)
