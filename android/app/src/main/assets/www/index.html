@@ -145,11 +145,11 @@
           </div>
           <div class="module">
             <div class="module-name">BRAIN</div>
-            <div class="module-desc">Gemini first, OpenAI as backup.</div>
+            <div class="module-desc">Runs inside your phone. No API key.</div>
           </div>
           <div class="module">
             <div class="module-name">SECURE CORE</div>
-            <div class="module-desc">Keys stored locally on your device only.</div>
+            <div class="module-desc">Memory stays on your device.</div>
           </div>
         </div>
       </div>
@@ -181,27 +181,6 @@
           <label class="field">
             <span>Wake word</span>
             <input type="text" id="setWakeWord" placeholder="hey bumble" />
-          </label>
-          <label class="field">
-            <span>AI Brain provider</span>
-            <select id="setProvider">
-              <option value="local">Local (built-in commands only)</option>
-              <option value="openai">OpenAI (ChatGPT)</option>
-              <option value="gemini">Google Gemini</option>
-              <option value="opencode">OpenCode / OpenAI-compatible endpoint</option>
-            </select>
-          </label>
-          <label class="field field-full">
-            <span>API key (stored locally only)</span>
-            <input type="password" id="setApiKey" placeholder="Paste your API key" />
-          </label>
-          <label class="field">
-            <span>Model</span>
-            <input type="text" id="setModel" placeholder="gpt-4o-mini / gemini-3.8-flash / your-model" />
-          </label>
-          <label class="field">
-            <span>Custom endpoint (for OpenCode / compatible)</span>
-            <input type="text" id="setEndpoint" placeholder="https://api.openai.com/v1/chat/completions" />
           </label>
           <label class="field field-full">
             <span>System personality (brain instructions)</span>

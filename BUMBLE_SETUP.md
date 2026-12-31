@@ -7,10 +7,9 @@ Android or Play Protect may block the install because the app asks for accessibi
 and was not installed from the Play Store. This is especially likely in India. If it is blocked, don't switch off
 Play Protect; ask for a build without those two features.
 
-## 2. AI keys
-Settings (gear) > paste a **Gemini API key** and, for backup, an **OpenAI API key** > Save.
-Use new keys. Do not put keys into this repository: it is public, and so are its APK downloads.
-For your own local builds only, copy `android/.env.example` to `android/.env`.
+## 2. JARVIS's brain
+No API keys. Settings (gear) > **Download** its own brain once (about 2.6 GB, free, use Wi-Fi).
+Phone commands work before the download; chat and questions need it.
 
 ## 3. Permissions (Settings > Permissions > Grant)
 Grant only what you use.
@@ -43,7 +42,7 @@ Grant only what you use.
 
 ## Limits
 - After a restart, open Bumble once: Android does not allow the microphone to start by itself.
-- The wake word works offline; the words you say afterwards go to your phone's speech service and the AI provider.
+- The wake word works offline; the words you say afterwards go to your phone's speech service, which may use the internet.
 - Continuous listening uses noticeably more battery. A ringtone or music can stop it hearing you.
 - Android does not let apps talk to the caller on a normal call, or switch Wi-Fi directly.
 - Away auto-replies are SMS (your carrier may charge), at most one per number every 6 hours.

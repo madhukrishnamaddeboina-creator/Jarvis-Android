@@ -1,7 +1,7 @@
 # B.U.M.B.L.E — Personal AI Assistant (Jarvis-style)
 
 **B.U.M.B.L.E** = *Biometric Unified Mind & Behavioral Logic Engine*  
-A Jarvis-inspired personal assistant named **Bumble**, built for your Android phone. It supports voice commands, spoken replies, a holographic HUD, and pluggable AI brains (ChatGPT / Gemini / OpenCode-compatible).
+A Jarvis-inspired personal assistant named **Bumble**, built for your Android phone. It supports voice commands, spoken replies, a holographic HUD, and a brain that runs inside the phone. The Android app needs no API key.
 
 This project combines the original Jarvis-Android starter with a new Bumble assistant experience into a complete, ready-to-use package: a mobile PWA (`www/`) + a full Android WebView app (`android/`) + a GitHub Actions workflow that builds an APK automatically.
 
@@ -19,7 +19,7 @@ This is a test (debug) build. To install a newer one you may need to uninstall t
 
 ## Setup
 
-See [BUMBLE_SETUP.md](BUMBLE_SETUP.md) for API keys, permissions and limits.
+See [BUMBLE_SETUP.md](BUMBLE_SETUP.md) for setup, permissions and limits.
 
 ## What you get
 

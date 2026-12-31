@@ -7,10 +7,6 @@ import android.media.AudioManager
 import android.os.Build
 import android.util.Log
 import org.json.JSONObject
-import java.io.IOException
-import java.net.HttpURLConnection
-import java.net.SocketTimeoutException
-import java.net.URL
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -25,42 +21,8 @@ object Assistant {
     private var pending: Pending? = null
     private var pendingSince = 0L
 
-    private val brain = Brain(Http { url, headers, body -> post(url, headers, body) }) { Log.w(TAG, it) }
-
     private val yes = Regex("^(yes|yeah|yep|sure|ok|okay|send|send it|do it|confirm|go ahead|please do|call|haan)[.! ]*$")
     private val no = Regex("^(no|nope|cancel|stop|don'?t|do not|never ?mind|abort)[.! ]*$")
-
-    /** Mobile networks often drop a connection, so try up to three times. A slow reply is not retried. */
-    private fun post(url: String, headers: Map<String, String>, body: String): HttpResult {
-        var tries = 0
-        while (true) {
-            try {
-                return postOnce(url, headers, body)
-            } catch (e: IOException) {
-                if (e is SocketTimeoutException || ++tries >= 3) throw e
-                Log.w(TAG, "network error, trying again: ${e.message}")
-                Thread.sleep(700L * tries)
-            }
-        }
-    }
-
-    private fun postOnce(url: String, headers: Map<String, String>, body: String): HttpResult {
-        val connection = URL(url).openConnection() as HttpURLConnection
-        try {
-            connection.requestMethod = "POST"
-            connection.connectTimeout = 10_000
-            connection.readTimeout = 30_000
-            connection.doOutput = true
-            connection.setRequestProperty("Content-Type", "application/json")
-            headers.forEach { (name, value) -> connection.setRequestProperty(name, value) }
-            connection.outputStream.use { it.write(body.toByteArray()) }
-            val status = connection.responseCode
-            val stream = if (status in 200..299) connection.inputStream else connection.errorStream
-            return HttpResult(status, stream?.bufferedReader()?.use { it.readText() }.orEmpty())
-        } finally {
-            connection.disconnect()
-        }
-    }
 
     private fun locked(context: Context) =
         context.getSystemService(KeyguardManager::class.java).isKeyguardLocked
@@ -79,7 +41,7 @@ object Assistant {
         needsUnlock && locked(context) && !(allowedHandsFree && handsFree(context))
 
     /** Answers with JSON: {text, provider, confirm, unlock, error}. */
-    /** One unprompted remark from the on-phone brain, or "" without it. Never uses online AI. */
+    /** One unprompted remark from the on-phone brain, or "" without it. */
     fun muse(context: Context, done: (String) -> Unit) {
         worker.execute {
             val prefs = Prefs(context)
@@ -158,17 +120,16 @@ object Assistant {
             if (!isLocked) remember(input, if (actions.any { it.private }) "(I read it out to you.)" else outcome)
             return reply(outcome, "Phone")
         }
-        // Order: instant phone commands, then the model inside the phone. Online AI is only used
-        // when the phone model has not been downloaded.
+        // Instant phone commands first, then the model inside the phone. Nothing is sent to an online AI.
         val direct = LocalCommands.parse(input) ?: Actions.appCommand(context, input)
         val result = when {
             direct != null -> BrainReply("Phone", "", direct, emptyList())
             LocalBrain.ready(context) -> LocalBrain.ask(context, persona(prefs, isLocked), past, input, Actions.tools)
-            else -> brain.ask(prefs.brain, persona(prefs, isLocked), past, input, Actions.tools)
+            else -> return reply("My own brain isn't on this phone yet. Open Settings and tap Download. " +
+                "Phone commands already work.", "Phone")
         }
         if (result.provider.isEmpty()) {
-            val hint = if (LocalBrain.ready(context)) "" else "\nDownload my own brain in Settings to think without the internet."
-            return reply("I couldn't think that through.\n" + result.errors.joinToString("\n") + hint, error = true)
+            return reply("I couldn't think that through.\n" + result.errors.joinToString("\n"), error = true)
         }
 
         val call = result.tool

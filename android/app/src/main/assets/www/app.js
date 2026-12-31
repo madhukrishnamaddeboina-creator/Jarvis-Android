@@ -12,10 +12,6 @@
     userName: 'Sir',
     assistantName: 'JARVIS',
     wakeWord: 'hey bumble',
-    provider: 'local', // local | openai | gemini | opencode
-    apiKey: '',
-    model: '',
-    endpoint: '',
     systemPrompt: '',
     voiceReplies: true,
     continuous: false,
@@ -36,27 +32,6 @@
   }
   let config = loadConfig();
 
-  function defaultModel() {
-    if (config.model && config.model.trim()) return config.model.trim();
-    if (config.provider === 'openai') return 'gpt-4o-mini';
-    if (config.provider === 'gemini') return 'gemini-3.8-flash';
-    if (config.provider === 'opencode') return 'gpt-4o-mini';
-    return '';
-  }
-  function defaultEndpoint() {
-    if (config.endpoint && config.endpoint.trim()) return config.endpoint.trim();
-    if (config.provider === 'openai') return 'https://api.openai.com/v1/chat/completions';
-    if (config.provider === 'opencode') return 'https://api.openai.com/v1/chat/completions';
-    return '';
-  }
-  function systemPrompt() {
-    if (config.systemPrompt && config.systemPrompt.trim()) return config.systemPrompt.trim();
-    return `You are ${config.assistantName}, a highly capable personal AI assistant inspired by JARVIS. ` +
-      `You address the user as "${config.userName}" with calm respect, confidence, and subtle wit. ` +
-      `You are helpful, precise, and proactive. Keep answers clear and practical. ` +
-      `When asked to perform device actions you cannot truly perform from a web app, be honest and give the best alternative. ` +
-      `You are running on the user's mobile device as their personal assistant. Prioritize safety, privacy, and security.`;
-  }
 
   // -------------------- DOM --------------------
   const $ = (id) => document.getElementById(id);
@@ -158,21 +133,17 @@
     brainStatus.textContent = answer.error ? 'ERROR' : (answer.provider ? answer.provider.toUpperCase() : brainStatus.textContent);
     brainStatus.style.color = answer.error ? '#ff6b7a' : '#6dffb5';
     setStatus(answer.error ? 'error' : '', answer.error ? 'ERROR' : 'STANDBY');
-    speak(answer.error ? "I couldn't reach the AI brain. The exact error is on screen." : answer.text);
+    speak(answer.error ? "Something went wrong. The exact error is on screen." : answer.text);
   }
 
   function setBrainStatus() {
     if (native) {
       const saved = nativeSettings();
-      brainStatus.textContent = saved.hasKey ? saved.first.toUpperCase() : 'NO KEY';
-      brainStatus.style.color = saved.hasKey ? '#6dffb5' : '#ffb86a';
+      brainStatus.textContent = saved.ready ? 'PHONE AI' : 'NO BRAIN YET';
+      brainStatus.style.color = saved.ready ? '#6dffb5' : '#ffb86a';
       return;
     }
-    const p = config.provider;
-    if (p === 'local') { brainStatus.textContent = 'LOCAL'; brainStatus.style.color = '#cfeef7'; }
-    else if (p === 'openai') { brainStatus.textContent = config.apiKey ? 'CHATGPT' : 'NO KEY'; brainStatus.style.color = config.apiKey ? '#6dffb5' : '#ffb86a'; }
-    else if (p === 'gemini') { brainStatus.textContent = config.apiKey ? 'GEMINI' : 'NO KEY'; brainStatus.style.color = config.apiKey ? '#6dffb5' : '#ffb86a'; }
-    else if (p === 'opencode') { brainStatus.textContent = config.apiKey ? 'OPENCODE' : 'NO KEY'; brainStatus.style.color = config.apiKey ? '#6dffb5' : '#ffb86a'; }
+    brainStatus.textContent = 'LOCAL'; brainStatus.style.color = '#cfeef7';
   }
 
   function addMessage(role, text, opts = {}) {
@@ -735,7 +706,7 @@
 
     // Identity
     if (n.includes('who are you') || n.includes('what are you') || n.includes('your name')) {
-      return `I am ${config.assistantName}, your personal AI assistant. I can respond to your voice, help with tasks, answer questions, and connect to AI brains like ChatGPT, Gemini, or an OpenCode-compatible endpoint when you configure them in settings.`;
+      return `I am ${config.assistantName}, your personal AI assistant. I can respond to your voice, help with tasks, answer questions, and think with a brain that runs inside this phone.`;
     }
 
     // Time / date
@@ -868,98 +839,10 @@
 
     // Help
     if (n === 'help' || n.includes('what can you do')) {
-      return `I can help with:\n• Voice commands ("Hey Jarvis...")\n• Time, date, battery, system status\n• Open sites (YouTube, Google, Gmail, GitHub, etc.)\n• Web search ("search for...")\n• Notes ("take a note...") and reminders ("remind me to... in 10 minutes")\n• AI answers when you connect ChatGPT/Gemini/OpenCode in Settings\n\nFor best results, set your API key in Settings and use Chrome on Android.`;
+      return `I can help with:\n• Voice commands ("Hey Jarvis...")\n• Time, date, battery, system status\n• Open sites (YouTube, Google, Gmail, GitHub, etc.)\n• Web search ("search for...")\n• Notes ("take a note...") and reminders ("remind me to... in 10 minutes")\n• Chat and questions once the on-phone brain is downloaded in Settings`;
     }
 
     return null; // not handled locally
-  }
-
-  async function callOpenAICompatible(messages) {
-    const endpoint = defaultEndpoint();
-    const model = defaultModel();
-    const key = config.apiKey.trim();
-    if (!key) throw new Error('No API key configured.');
-    if (!endpoint) throw new Error('No endpoint configured.');
-
-    const res = await fetch(endpoint, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'Authorization': `Bearer ${key}`
-      },
-      body: JSON.stringify({
-        model: model,
-        messages: messages,
-        temperature: 0.7
-      })
-    });
-
-    const data = await res.json().catch(() => ({}));
-    if (!res.ok) {
-      const err = data?.error?.message || data?.message || `HTTP ${res.status}`;
-      throw new Error(err);
-    }
-    const content = data?.choices?.[0]?.message?.content;
-    if (!content) throw new Error('Empty response from AI.');
-    return content.trim();
-  }
-
-  async function callGemini(messages) {
-    const key = config.apiKey.trim();
-    if (!key) throw new Error('No API key configured.');
-    const model = defaultModel() || 'gemini-1.5-flash';
-    const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(key)}`;
-
-    // Convert messages to Gemini format
-    const system = messages.find(m => m.role === 'system');
-    const contents = messages.filter(m => m.role !== 'system').map(m => ({
-      role: m.role === 'assistant' ? 'model' : 'user',
-      parts: [{ text: m.content }]
-    }));
-
-    const body = {
-      contents,
-      generationConfig: { temperature: 0.7, maxOutputTokens: 1024 }
-    };
-    if (system) {
-      body.systemInstruction = { parts: [{ text: system.content }] };
-    }
-
-    const res = await fetch(endpoint, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(body)
-    });
-    const data = await res.json().catch(() => ({}));
-    if (!res.ok) {
-      const err = data?.error?.message || `HTTP ${res.status}`;
-      throw new Error(err);
-    }
-    const text = data?.candidates?.[0]?.content?.parts?.map(p => p.text).join('\n');
-    if (!text) throw new Error('Empty response from Gemini.');
-    return text.trim();
-  }
-
-  async function askAIBrain(userText) {
-    const provider = config.provider;
-    if (provider === 'local') return null;
-
-    if (!config.apiKey.trim()) {
-      return `My ${provider === 'gemini' ? 'Gemini' : 'AI'} brain is not connected yet, ${config.userName}. Please open Settings and add your API key. I can still handle local commands like time, notes, reminders, and opening apps.`;
-    }
-
-    // Build conversation
-    const messages = [
-      { role: 'system', content: systemPrompt() },
-      ...convo.slice(-12),
-      { role: 'user', content: userText }
-    ];
-
-    if (provider === 'gemini') {
-      return await callGemini(messages);
-    }
-    // openai or opencode (openai-compatible)
-    return await callOpenAICompatible(messages);
   }
 
   async function submitCommand(text) {
@@ -970,8 +853,7 @@
     addMessage('user', raw);
     convo.push({ role: 'user', content: raw });
 
-    // With an AI key, only explicit offline commands are handled here, so that a sentence
-    // such as "tell mom I'll be late today" reaches the brain.
+    // In the app only explicit note commands are handled here; the rest goes to the native side.
     const offline = /^(take a note|note |show (my )?notes|my notes|clear notes|remind me .* at \d|clear chat|stop listening|go to sleep)/i;
     const useLocal = !native || (!awaitingConfirm && offline.test(raw));
     const local = useLocal ? await handleLocalCommand(raw) : null;
@@ -987,31 +869,7 @@
       return;
     }
 
-    // AI brain
-    if (config.provider !== 'local') {
-      addTyping();
-      setStatus('', 'PROCESSING');
-      try {
-        const reply = await askAIBrain(raw);
-        removeTyping();
-        const finalReply = reply || `I heard you, ${config.userName}, but I have no response.`;
-        addMessage('assistant', finalReply);
-        convo.push({ role: 'assistant', content: finalReply });
-        speak(finalReply);
-        setStatus('', 'STANDBY');
-      } catch (err) {
-        removeTyping();
-        const msg = `I couldn't reach the AI brain, ${config.userName}. ${err.message || 'Unknown error'}. Check your API key, model, and internet connection in Settings.`;
-        addMessage('assistant', msg);
-        speak(`I couldn't reach the AI brain, ${config.userName}. Please check your settings.`);
-        setStatus('error', 'ERROR');
-        setTimeout(() => setStatus('', 'STANDBY'), 2500);
-      }
-      return;
-    }
-
-    // Local-only fallback
-    const fallback = `I understand, ${config.userName}. I am currently in local mode, so I can handle built-in commands (time, notes, reminders, open sites, search). For full AI answers, connect ChatGPT, Gemini, or an OpenCode-compatible brain in Settings. You can also say "help" to see what I can do.`;
+    const fallback = `I can handle built-in commands here, ${config.userName}. Say "help" to see them.`;
     addMessage('assistant', fallback);
     convo.push({ role: 'assistant', content: fallback });
     speak(fallback);
@@ -1022,10 +880,6 @@
     $('setUserName').value = config.userName;
     $('setAssistantName').value = config.assistantName;
     $('setWakeWord').value = config.wakeWord;
-    $('setProvider').value = config.provider;
-    $('setApiKey').value = config.apiKey;
-    $('setModel').value = config.model;
-    $('setEndpoint').value = config.endpoint;
     $('setSystemPrompt').value = config.systemPrompt;
     $('setVoiceReplies').checked = !!config.voiceReplies;
     $('setContinuous').checked = !!config.continuous;
@@ -1048,10 +902,6 @@
     config.userName = $('setUserName').value.trim() || 'Sir';
     config.assistantName = $('setAssistantName').value.trim() || 'JARVIS';
     config.wakeWord = ($('setWakeWord').value.trim() || 'hey bumble').toLowerCase();
-    config.provider = $('setProvider').value;
-    config.apiKey = $('setApiKey').value.trim();
-    config.model = $('setModel').value.trim();
-    config.endpoint = $('setEndpoint').value.trim();
     config.systemPrompt = $('setSystemPrompt').value;
     config.voiceReplies = $('setVoiceReplies').checked;
     config.continuous = $('setContinuous').checked;

@@ -56,7 +56,7 @@
     $('confirm').hidden = !answer.confirm;
     state(answer.error ? 'ERROR' : (answer.provider || 'BUMBLE').toUpperCase());
     if (answer.unlock) native.unlock();
-    const speech = new SpeechSynthesisUtterance(answer.error ? "I couldn't reach the AI brain." : answer.text);
+    const speech = new SpeechSynthesisUtterance(answer.error ? "Something went wrong." : answer.text);
     const after = () => {
       visual.speaking = false;
       if (answer.unlock) closeSoon(60000);

@@ -3,20 +3,6 @@ plugins {
     id("org.jetbrains.kotlin.android")
 }
 
-// Keys for local builds: local.properties, .env or environment variables. Never commit them.
-// Release builds published from a public repository must not contain keys.
-def secret = { String name ->
-    for (file in [rootProject.file("local.properties"), rootProject.file(".env")]) {
-        if (file.exists()) {
-            def props = new Properties()
-            file.withInputStream { props.load(it) }
-            if (props.getProperty(name)) return props.getProperty(name).trim()
-        }
-    }
-    return System.getenv(name) ?: ""
-}
-def quoted = { String value -> '"' + value.replace("\\", "\\\\").replace('"', '\\"') + '"' }
-
 android {
     namespace = "com.bumble.assistant"
     compileSdk = 34
@@ -27,8 +13,6 @@ android {
         targetSdk = 34
         versionCode = (System.getenv("GITHUB_RUN_NUMBER") ?: "1").toInteger()
         versionName = "2.0.${versionCode}"
-        buildConfigField "String", "GEMINI_API_KEY", quoted(secret("GEMINI_API_KEY"))
-        buildConfigField "String", "OPENAI_API_KEY", quoted(secret("OPENAI_API_KEY"))
         ndk {
             abiFilters "arm64-v8a", "armeabi-v7a", "x86_64"
         }

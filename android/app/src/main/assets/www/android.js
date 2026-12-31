@@ -12,7 +12,7 @@
   };
 
   // Settings handled natively replace the web-only ones.
-  ['setProvider', 'setApiKey', 'setModel', 'setEndpoint', 'setSystemPrompt', 'setWakeWord'].forEach((id) => {
+  ['setSystemPrompt', 'setWakeWord'].forEach((id) => {
     $(id).closest('.field').style.display = 'none';
   });
   $('setContinuous').closest('.toggle').style.display = 'none';
@@ -50,11 +50,6 @@
   }
   ownButton.onclick = () => { native.downloadBrain(); setTimeout(showBrain, 800); };
   setInterval(() => { if ($('settingsModal').classList.contains('show')) showBrain(); }, 3000);
-  field('geminiKey', 'Gemini API key (only used until the own brain is downloaded)', 'password', 'Optional');
-  field('openAiKey', 'OpenAI API key (fallback)', 'password', 'Paste your new key');
-  field('geminiModel', 'Gemini model (blank = gemini-3.8-flash)', 'text');
-  field('openAiModel', 'OpenAI model (blank = gpt-6-luna)', 'text');
-  field('openAiUrl', 'OpenAI-compatible endpoint (optional, https)', 'text');
   field('tone', 'Preferred tone', 'text', 'warm and lightly witty');
   field('persona', 'Extra instructions for JARVIS', 'area');
   field('style', 'How I text (paste a few of your own messages)', 'area', 'haan bro coming in 10 min');
@@ -142,15 +137,6 @@
     native.saveSettings(JSON.stringify(data));
     window.BumbleApp.refresh();
   });
-
-  // Carry over a key saved by the earlier version.
-  try {
-    const old = JSON.parse(localStorage.getItem('bumble_config_v1') || '{}');
-    const saved = JSON.parse(native.getSettings());
-    if (old.apiKey && !saved.hasKey) {
-      native.saveSettings(JSON.stringify(old.provider === 'openai' ? { openAiKey: old.apiKey } : { geminiKey: old.apiKey }));
-    }
-  } catch { /* nothing to migrate */ }
 
   function briefing() {
     const old = $('briefing');
