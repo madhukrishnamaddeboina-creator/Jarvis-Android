@@ -2,12 +2,17 @@ package com.bumble.assistant
 
 import android.app.KeyguardManager
 import android.content.Context
+import android.net.ConnectivityManager
 import android.media.AudioDeviceInfo
 import android.media.AudioManager
 import android.os.Build
 import android.util.Log
 import org.json.JSONObject
 import java.text.SimpleDateFormat
+import java.io.IOException
+import java.net.HttpURLConnection
+import java.net.SocketTimeoutException
+import java.net.URL
 import java.util.Date
 import java.util.Locale
 import java.util.concurrent.Executors
@@ -21,8 +26,66 @@ object Assistant {
     private var pending: Pending? = null
     private var pendingSince = 0L
 
+    private val brain = Brain(
+        Http { url, headers, body -> send(url, headers, body) },
+        { Log.w(TAG, it) },
+        { url, headers -> send(url, headers, null) }
+    )
+
     private val yes = Regex("^(yes|yeah|yep|sure|ok|okay|send|send it|do it|confirm|go ahead|please do|call|haan)[.! ]*$")
     private val no = Regex("^(no|nope|cancel|stop|don'?t|do not|never ?mind|abort)[.! ]*$")
+
+    /** Mobile networks often drop a connection, so try up to three times. A slow reply is not retried. */
+    private fun send(url: String, headers: Map<String, String>, body: String?): HttpResult {
+        var tries = 0
+        while (true) {
+            try {
+                return sendOnce(url, headers, body)
+            } catch (e: IOException) {
+                if (e is SocketTimeoutException || ++tries >= 3) throw e
+                Log.w(TAG, "network error, trying again: ${e.message}")
+                Thread.sleep(700L * tries)
+            }
+        }
+    }
+
+    private fun sendOnce(url: String, headers: Map<String, String>, body: String?): HttpResult {
+        val connection = URL(url).openConnection() as HttpURLConnection
+        try {
+            connection.requestMethod = if (body == null) "GET" else "POST"
+            connection.connectTimeout = 10_000
+            connection.readTimeout = 30_000
+            headers.forEach { (name, value) -> connection.setRequestProperty(name, value) }
+            if (body != null) {
+                connection.doOutput = true
+                connection.setRequestProperty("Content-Type", "application/json")
+                connection.outputStream.use { it.write(body.toByteArray()) }
+            }
+            val status = connection.responseCode
+            val stream = if (status in 200..299) connection.inputStream else connection.errorStream
+            return HttpResult(status, stream?.bufferedReader()?.use { it.readText() }.orEmpty())
+        } finally {
+            connection.disconnect()
+        }
+    }
+
+    private fun online(context: Context) =
+        context.getSystemService(ConnectivityManager::class.java).activeNetwork != null
+
+    /** Online AI if a key is saved and there is a connection, otherwise (or if it fails) the phone's own brain. */
+    private fun think(context: Context, prefs: Prefs, isLocked: Boolean, past: List<Turn>, input: String): BrainReply {
+        val config = prefs.brain
+        val hasKey = config.geminiKey.isNotBlank() || config.openAiKey.isNotBlank()
+        val system = persona(prefs, isLocked)
+        val cloud = if (hasKey && online(context)) brain.ask(config, system, past, input, Actions.tools) else null
+        if (cloud != null && cloud.provider.isNotEmpty()) return cloud
+        if (!LocalBrain.ready(context)) {
+            return cloud ?: BrainReply("Phone", if (hasKey) "I'm offline, and my own brain isn't downloaded yet."
+                else "I have no brain yet. In Settings, download my own brain or add a Gemini or ChatGPT key.", null, emptyList())
+        }
+        val own = LocalBrain.ask(context, system, past, input, Actions.tools)
+        return own.copy(errors = cloud?.errors.orEmpty() + own.errors)
+    }
 
     private fun locked(context: Context) =
         context.getSystemService(KeyguardManager::class.java).isKeyguardLocked
@@ -120,13 +183,11 @@ object Assistant {
             if (!isLocked) remember(input, if (actions.any { it.private }) "(I read it out to you.)" else outcome)
             return reply(outcome, "Phone")
         }
-        // Instant phone commands first, then the model inside the phone. Nothing is sent to an online AI.
+        // Instant phone commands first; only other requests go to an AI.
         val direct = LocalCommands.parse(input) ?: Actions.appCommand(context, input)
         val result = when {
             direct != null -> BrainReply("Phone", "", direct, emptyList())
-            LocalBrain.ready(context) -> LocalBrain.ask(context, persona(prefs, isLocked), past, input, Actions.tools)
-            else -> return reply("My own brain isn't on this phone yet. Open Settings and tap Download. " +
-                "Phone commands already work.", "Phone")
+            else -> think(context, prefs, isLocked, past, input)
         }
         if (result.provider.isEmpty()) {
             return reply("I couldn't think that through.\n" + result.errors.joinToString("\n"), error = true)

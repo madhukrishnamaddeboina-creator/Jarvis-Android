@@ -30,7 +30,8 @@ class VoiceBridge(
     private val webView: WebView
 ) {
     private val textSettings = listOf(
-        "userName", "tone", "persona", "aliases", "awayMessage", "style"
+        "userName", "tone", "persona", "aliases", "geminiKey", "openAiKey",
+        "geminiModel", "openAiModel", "openAiUrl", "awayMessage", "style"
     )
     private val flagSettings = listOf("awayMode", "wakeWord", "screenControl", "handsFree", "companion")
 
@@ -113,7 +114,10 @@ class VoiceBridge(
         textSettings.forEach { out.put(it, prefs.text(it)) }
         flagSettings.forEach { out.put(it, prefs.flag(it)) }
         val own = LocalBrain.ready(activity)
-        out.put("ready", own)
+        val config = prefs.brain
+        val cloud = if (config.geminiKey.isNotBlank()) "Gemini" else if (config.openAiKey.isNotBlank()) "ChatGPT" else ""
+        out.put("ready", own || cloud.isNotEmpty())
+        out.put("first", cloud.ifEmpty { "Phone AI" })
         return out.toString()
     }
 

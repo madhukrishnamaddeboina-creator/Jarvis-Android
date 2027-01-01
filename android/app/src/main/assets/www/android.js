@@ -50,6 +50,11 @@
   }
   ownButton.onclick = () => { native.downloadBrain(); setTimeout(showBrain, 800); };
   setInterval(() => { if ($('settingsModal').classList.contains('show')) showBrain(); }, 3000);
+  field('geminiKey', 'Gemini API key (optional, used first when online)', 'password', 'Leave empty to stay on the phone');
+  field('openAiKey', 'ChatGPT (OpenAI) API key (optional backup, paid)', 'password', 'Leave empty if not needed');
+  field('geminiModel', 'Gemini model (blank = always the newest Flash)', 'text');
+  field('openAiModel', 'ChatGPT model (blank = newest low-cost model)', 'text');
+  field('openAiUrl', 'OpenAI-compatible endpoint (optional, https)', 'text');
   field('tone', 'Preferred tone', 'text', 'warm and lightly witty');
   field('persona', 'Extra instructions for JARVIS', 'area');
   field('style', 'How I text (paste a few of your own messages)', 'area', 'haan bro coming in 10 min');

@@ -15,6 +15,15 @@ class Prefs(context: Context) {
 
     val userName get() = text("userName", "Sir")
 
+    val brain
+        get() = BrainConfig(
+            geminiKey = text("geminiKey"),
+            openAiKey = text("openAiKey"),
+            geminiModel = text("geminiModel"),
+            openAiModel = text("openAiModel"),
+            openAiUrl = text("openAiUrl")
+        )
+
     /** Lines such as "mom = Lakshmi". */
     fun aliases(): Map<String, String> = text("aliases").lines().mapNotNull { line ->
         val at = line.indexOf('=')

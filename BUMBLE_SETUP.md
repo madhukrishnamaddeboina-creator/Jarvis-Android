@@ -8,8 +8,12 @@ and was not installed from the Play Store. This is especially likely in India. I
 Play Protect; ask for a build without those two features.
 
 ## 2. JARVIS's brain
-No API keys. Settings (gear) > **Download** its own brain once (about 2.6 GB, free, use Wi-Fi).
+No API key is required. Settings (gear) > **Download** its own brain once (about 2.6 GB, free, use Wi-Fi).
 Phone commands work before the download; chat and questions need it.
+
+**Optional online AI:** paste a Gemini key (aistudio.google.com) and/or an OpenAI key (platform.openai.com, paid)
+in Settings. Gemini is tried first, then ChatGPT, then the phone's own brain. What you say to the AI, and the facts
+you asked JARVIS to remember, are then sent to that company. Never put a key into this repository.
 
 ## 3. Permissions (Settings > Permissions > Grant)
 Grant only what you use.

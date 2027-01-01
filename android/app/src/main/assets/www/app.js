@@ -139,7 +139,7 @@
   function setBrainStatus() {
     if (native) {
       const saved = nativeSettings();
-      brainStatus.textContent = saved.ready ? 'PHONE AI' : 'NO BRAIN YET';
+      brainStatus.textContent = saved.ready ? saved.first.toUpperCase() : 'NO BRAIN YET';
       brainStatus.style.color = saved.ready ? '#6dffb5' : '#ffb86a';
       return;
     }
